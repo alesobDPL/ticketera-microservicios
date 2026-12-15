@@ -6,17 +6,17 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
-- **Lote en curso:** 2 (T4 · T5 · T6), lanzado en paralelo el 2026-12-15. El lote 1 (T3b) está integrado.
-- **Último avance:** E4 y E5 aceptados e integrados en `feat/esqueleto` el 2026-12-15 (punta `87f4eaf`), con test:all en verde. E3 ronda 1, relanzada tras recrear su worktree: entregada y auditada en `adf0a03`. Claude la verificó en un clon limpio con Docker y recomienda aceptarla.
+- **Lote en curso:** 3 (T7 · T8), con los encargos por redactar. Los lotes 0, 1 y 2 están integrados.
+- **Último avance:** el propietario aceptó E3 (ronda 1) y quedó integrado en `feat/esqueleto` el 2026-12-15 (punta `9a186ad`), con test:all en verde. Con eso se cierra el lote 2.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** el propietario acepta o devuelve E3 → propietario. Si lo acepta, integrar, y con eso se cierra el lote 2 → Sonnet.
+- **Siguiente paso:** redactar los encargos del lote 3 desde el plan: T7, la página de inicio de `web`, y T8, la comprobación de la pila con `pnpm smoke` → Sonnet.
 - **Última bitácora:** ninguna todavía.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
 | E1 · base del monorepo | 0 | integrado | — |
 | E2 · dependencias de los servicios | 1 | integrado | — |
-| E3 · infraestructura en compose | 2 | entregado, auditado (ronda 1) | propietario: aceptar o devolver |
+| E3 · infraestructura en compose | 2 | integrado | — |
 | E4 · servicio eventos | 2 | integrado | — |
 | E5 · servicio gateway | 2 | integrado | — |
 
