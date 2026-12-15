@@ -7,18 +7,18 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 - **Fase:** implementación
 - **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
 - **Lote en curso:** 2 (T4 · T5 · T6), lanzado en paralelo el 2026-12-15. El lote 1 (T3b) está integrado.
-- **Último avance:** E2 integrado en `feat/esqueleto` el 2026-12-15 (punta `b95f232`), con build, test:all, lint y typecheck en verde. El lockfile lo regeneró el propietario fuera del sandbox.
-- **Bloqueos:** dentro del sandbox de Codex, `pnpm install` falla con `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK`. Rodeo para el lote 2: los worktrees llevan `node_modules` preinstalado y Codex no instala. La causa se diagnostica aparte (Propuesto, pendiente).
-- **Siguiente paso:** esperar a Codex; luego recoger y auditar E3, E4 y E5 → Sonnet.
+- **Último avance:** E5 aceptado e integrado en `feat/esqueleto` el 2026-12-15 (punta `3733d76`), con test:all en verde. E3 devuelto en ronda 1 (healthchecks de compose y timeout de la prueba de aislamiento).
+- **Bloqueos:** Codex sin cuota hasta las 18:48 del 2026-12-15, así que E4 está pausado y la ronda 1 de E3 espera. Dentro del sandbox de Codex, `pnpm install` falla con `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK`; el rodeo es preinstalar `node_modules` en los worktrees. Corrección de la configuración del sandbox: Propuesta, pendiente del sí del propietario.
+- **Siguiente paso:** cuando Codex tenga cuota y el propietario lo diga, relanzar E4 y la ronda 1 de E3 → Sonnet.
 - **Última bitácora:** ninguna todavía.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
 | E1 · base del monorepo | 0 | integrado | — |
 | E2 · dependencias de los servicios | 1 | integrado | — |
-| E3 · infraestructura en compose | 2 | en curso | esperar a Codex |
-| E4 · servicio eventos | 2 | en curso | esperar a Codex |
-| E5 · servicio gateway | 2 | en curso | esperar a Codex |
+| E3 · infraestructura en compose | 2 | devuelto (ronda 1) | relanzar cuando haya cuota |
+| E4 · servicio eventos | 2 | pausado por cuota | relanzar cuando haya cuota |
+| E5 · servicio gateway | 2 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
