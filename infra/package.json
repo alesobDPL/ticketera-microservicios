@@ -10,11 +10,11 @@
     "typecheck": "node -e \"\""
   },
   "dependencies": {
-    "pg": "latest"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "latest",
-    "@types/pg": "latest",
-    "testcontainers": "latest"
+    "@testcontainers/postgresql": "^12.2.2",
+    "@types/pg": "^8.23.1",
+    "testcontainers": "^12.2.2"
   }
 }

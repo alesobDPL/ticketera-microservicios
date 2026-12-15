@@ -14,9 +14,9 @@
     "test:e2e": "playwright test e2e --pass-with-no-tests"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "latest",
-    "@fontsource-variable/jetbrains-mono": "latest",
-    "@fontsource/playfair-display": "latest",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
     "@ticketera/contracts": "workspace:*",
     "next": "^15.0.0",
     "react": "^19.0.0",
@@ -24,11 +24,11 @@
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "^15.0.0",
-    "@playwright/test": "latest",
-    "@testing-library/jest-dom": "latest",
-    "@testing-library/react": "latest",
+    "@playwright/test": "^1.66.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "jest-environment-jsdom": "latest"
+    "jest-environment-jsdom": "^30.5.2"
   }
 }
