@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
-- **Lote en curso:** 3 (T7 · T8). E6 está en curso con Codex. E7 está entregado y auditado. Los lotes 0, 1 y 2 están integrados.
-- **Último avance:** E7 entregado y auditado el 2026-12-15 (`ab2509e`). `pnpm smoke` da `SMOKE F1 OK` contra la pila real; Claude recomienda aceptar. E6 se lanzó el mismo día, con Chromium 1259 instalado.
+- **Lote en curso:** 3 (T7 · T8). E6 y E7 están entregados y auditados. Los lotes 0, 1 y 2 están integrados.
+- **Último avance:** E6 entregado y auditado el 2026-12-15 (`7a42279`). Pasan test, lint, typecheck, las 8 capturas, docker build y e2e sobre compose. Falla el `pnpm build` de la raíz en Windows (H1: la salida standalone da EPERM con los symlinks). Además, el divisor del pie de tarjeta queda desalineado cuando la tarjeta no tiene chip (H2). Claude recomienda devolver en ronda 1. E7 (`ab2509e`): `pnpm smoke` da `SMOKE F1 OK`; Claude recomienda aceptar.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** aceptar o devolver E7 → propietario. Recoger y auditar E6 cuando Codex termine → Sonnet.
+- **Siguiente paso:** aceptar E7 y devolver E6 en ronda 1 → propietario. La corrección H1 cambia una interfaz de la Tarea 7 (standalone condicional) y está **Propuesta**.
 - **Última bitácora:** ninguna todavía.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -19,7 +19,7 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E3 · infraestructura en compose | 2 | integrado | — |
 | E4 · servicio eventos | 2 | integrado | — |
 | E5 · servicio gateway | 2 | integrado | — |
-| E6 · web, página de inicio | 3 | en curso | esperar a Codex; luego auditar |
+| E6 · web, página de inicio | 3 | entregado | propietario: devolver ronda 1 o aceptar (Claude: devolver, H1 y H2) |
 | E7 · comprobación de la pila | 3 | entregado | propietario: aceptar o devolver (Claude: aceptar) |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
