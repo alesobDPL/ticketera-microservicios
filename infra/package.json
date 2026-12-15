@@ -6,8 +6,8 @@
     "build": "node -e \"\"",
     "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
     "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
-    "lint": "node -e \"\"",
-    "typecheck": "node -e \"\""
+    "lint": "eslint test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "pg": "^8.23.1"
