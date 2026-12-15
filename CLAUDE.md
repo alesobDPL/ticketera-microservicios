@@ -4,8 +4,8 @@ Claude Code es arquitecto y revisor; Codex implementa; el propietario aprueba. E
 
 ## Mapa
 
-- **Stack:** <lenguaje · framework · base de datos · pruebas> (pendiente hasta aprobar el plan)
-- **Directorios:** `<src/…>` (…), `<tests/…>`, `docs/` (solo Claude)
+- **Stack:** TypeScript (Node 22, pnpm workspaces) · NestJS 11 y Next.js 15 · PostgreSQL 17 (Kysely), RabbitMQ, Redis · Jest, Testcontainers y Playwright
+- **Directorios:** `services/` (un microservicio por carpeta), `apps/web/` (Next.js), `packages/` (contratos, observabilidad y mensajería compartidos), `infra/` (init de PostgreSQL, seed y prueba de aislamiento), `scripts/`, `compose.yaml`; pruebas en `test/` de cada paquete; `docs/` (solo Claude)
 - **Arquitectura:** [visión](docs/arquitectura/README.md) · [decisiones](docs/decisiones/README.md) · [criterios](docs/arquitectura/criterios-desarrollo.md)
 - **Estado del proyecto:** solo en [docs/00-inicio.md](docs/00-inicio.md) § Estado actual y en los encargos. Nunca aquí.
 
