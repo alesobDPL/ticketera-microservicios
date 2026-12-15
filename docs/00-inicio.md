@@ -6,19 +6,19 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
-- **Lote en curso:** 1 (T3b: dependencias de `eventos` y `gateway`), listo para lanzar. Después, el lote 2 (T4 · T5 · T6) en paralelo.
-- **Último avance:** corrección del plan aprobada el 2026-12-15: nuevo lote 1 con las dependencias que faltaban a los servicios; T4 a T6 pasan al lote 2 y T7 y T8 al lote 3. Encargos E2 a E5 redactados y comprobados.
-- **Bloqueos:** ninguno. El sandbox de Codex no tiene red: cada encargo lleva su almacén de pnpm dentro del worktree y se instala sin red.
-- **Siguiente paso:** lanzar E2: preparar el worktree (`enviar-encargo.ps1 -SoloPreparar`), llenar su `.pnpm-store` y lanzar → Sonnet.
+- **Lote en curso:** 2 (T4 · T5 · T6) en paralelo, por lanzar. El lote 1 (T3b) está integrado.
+- **Último avance:** E2 integrado en `feat/esqueleto` el 2026-12-15 (punta `b95f232`), con build, test:all, lint y typecheck en verde. El lockfile lo regeneró el propietario fuera del sandbox.
+- **Bloqueos:** dentro del sandbox de Codex, pnpm falla con `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` aunque la config da red y escritura en la carpeta de locks. E3 a E5 necesitan instalar y probar dentro del sandbox.
+- **Siguiente paso:** resolver cómo instala pnpm dentro del sandbox y lanzar E3, E4 y E5 → Sonnet, con el propietario si hay que cambiar la config de Codex.
 - **Última bitácora:** ninguna todavía.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
 | E1 · base del monorepo | 0 | integrado | — |
-| E2 · dependencias de los servicios | 1 | listo | preparar, llenar el almacén y lanzar |
-| E3 · infraestructura en compose | 2 | en espera de E2 | lanzar cuando E2 esté integrado |
-| E4 · servicio eventos | 2 | en espera de E2 | lanzar cuando E2 esté integrado |
-| E5 · servicio gateway | 2 | en espera de E2 | lanzar cuando E2 esté integrado |
+| E2 · dependencias de los servicios | 1 | integrado | — |
+| E3 · infraestructura en compose | 2 | en espera | lanzar cuando pnpm funcione en el sandbox |
+| E4 · servicio eventos | 2 | en espera | lanzar cuando pnpm funcione en el sandbox |
+| E5 · servicio gateway | 2 | en espera | lanzar cuando pnpm funcione en el sandbox |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
