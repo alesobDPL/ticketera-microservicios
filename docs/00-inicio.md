@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
-- **Lote en curso:** 3 (T7 · T8), con los encargos por redactar. Los lotes 0, 1 y 2 están integrados.
+- **Lote en curso:** 3 (T7 · T8). E6 y E7 están redactados y en `listo`. Los lotes 0, 1 y 2 están integrados.
 - **Último avance:** el propietario aceptó E3 (ronda 1) y quedó integrado en `feat/esqueleto` el 2026-12-15 (punta `9a186ad`), con test:all en verde. Con eso se cierra el lote 2.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** redactar los encargos del lote 3 desde el plan: T7, la página de inicio de `web`, y T8, la comprobación de la pila con `pnpm smoke` → Sonnet.
+- **Siguiente paso:** el propietario autoriza descargar Chromium 1259 para Playwright (lo necesita E6) → propietario. Luego, preparar los worktrees y lanzar E6 y E7 en paralelo → Sonnet.
 - **Última bitácora:** ninguna todavía.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -19,6 +19,8 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E3 · infraestructura en compose | 2 | integrado | — |
 | E4 · servicio eventos | 2 | integrado | — |
 | E5 · servicio gateway | 2 | integrado | — |
+| E6 · web, página de inicio | 3 | listo | lanzar (antes, instalar Chromium de Playwright) |
+| E7 · comprobación de la pila | 3 | listo | lanzar |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
