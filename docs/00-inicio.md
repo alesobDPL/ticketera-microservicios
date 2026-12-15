@@ -6,15 +6,15 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
-- **Lote en curso:** 0 (un encargo: tareas 1 a 3 del plan)
-- **Último avance:** spec y hoja de ruta Aprobados 2026-12-15; plan de F1 Aprobado 2026-12-15; encargo E1 listo.
-- **Bloqueos:** ninguno.
-- **Siguiente paso:** lanzar lote 0 (E1) → Sonnet.
+- **Lote en curso:** 1 (T4 · T5 · T6: compose e infra, servicio eventos, gateway), por redactar
+- **Último avance:** lote 0 integrado en `feat/esqueleto` el 2026-12-15: E1 aceptado en ronda 1. Las pruebas del conjunto pasan: install, build, test:all, lint y typecheck.
+- **Bloqueos:** ninguno. El sandbox de Codex no tiene red: cada encargo lleva su almacén de pnpm dentro del worktree y se instala sin red.
+- **Siguiente paso:** redactar los encargos del lote 1 desde el plan → Sonnet.
 - **Última bitácora:** ninguna todavía.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
-| E1 · base del monorepo | 0 | listo | lanzar con `enviar-encargo.ps1` |
+| E1 · base del monorepo | 0 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
