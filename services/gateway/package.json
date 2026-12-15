@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "build": "node -e \"\"",
+    "build": "tsc -p tsconfig.build.json",
     "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
     "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
-    "lint": "node -e \"\"",
-    "typecheck": "node -e \"\""
+    "lint": "eslint src test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
