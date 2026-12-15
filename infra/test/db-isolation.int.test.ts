@@ -48,7 +48,7 @@ describe('Aislamiento de bases de datos por servicio', () => {
         },
       ])
       .start();
-  }, 120_000);
+  }, 300_000);
 
   afterAll(async () => {
     await postgres?.stop();
