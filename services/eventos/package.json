@@ -1,0 +1,32 @@
+{
+  "name": "@ticketera/eventos",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"\"",
+    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
+    "lint": "node -e \"\"",
+    "typecheck": "node -e \"\""
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/terminus": "^11.0.0",
+    "@ticketera/contracts": "workspace:*",
+    "@ticketera/observability": "workspace:*",
+    "pg": "latest",
+    "reflect-metadata": "latest",
+    "rxjs": "latest",
+    "kysely": "latest"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^11.0.0",
+    "@testcontainers/postgresql": "latest",
+    "@types/pg": "latest",
+    "@types/supertest": "latest",
+    "supertest": "latest",
+    "testcontainers": "latest"
+  }
+}

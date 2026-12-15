@@ -1,0 +1,34 @@
+{
+  "name": "@ticketera/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"\"",
+    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
+    "lint": "node -e \"\"",
+    "typecheck": "node -e \"\"",
+    "dev": "node -e \"\"",
+    "start": "node -e \"\"",
+    "test:visual": "playwright test visual --pass-with-no-tests",
+    "test:e2e": "playwright test e2e --pass-with-no-tests"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "latest",
+    "@fontsource-variable/jetbrains-mono": "latest",
+    "@fontsource/playfair-display": "latest",
+    "@ticketera/contracts": "workspace:*",
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@next/eslint-plugin-next": "^15.0.0",
+    "@playwright/test": "latest",
+    "@testing-library/jest-dom": "latest",
+    "@testing-library/react": "latest",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jest-environment-jsdom": "latest"
+  }
+}

@@ -1,0 +1,12 @@
+packages:
+  - 'packages/*'
+  - 'services/*'
+  - 'apps/*'
+  - 'infra'
+
+allowBuilds:
+  '@nestjs/core': false
+  cpu-features: false
+  sharp: false
+  ssh2: false
+  unrs-resolver: false

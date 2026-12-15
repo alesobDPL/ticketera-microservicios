@@ -1,0 +1,50 @@
+import {
+  ApiErrorSchema,
+  CatalogEventListSchema,
+  EventListResponseSchema,
+  EventSummarySchema,
+} from '../src';
+
+const event = {
+  id: '3f1c2a9e-8b4d-4e6f-a1c3-5d7e9f0b2a11',
+  name: 'Gala de Verano',
+  startsAt: '2028-01-22T20:00:00-03:00',
+  venue: {
+    id: '0b6f3c1e-5a2d-4c8e-9f1a-7d2e4b6a8c01',
+    name: 'Teatro Central',
+    city: 'Santiago',
+  },
+  priceClp: 18000,
+  featured: true,
+};
+
+test.each([null, 'few_left'])('acepta availability %s', (availability) => {
+  const summary = { ...event, availability };
+  expect(EventSummarySchema.parse(summary)).toEqual(summary);
+  expect(EventListResponseSchema.parse({ events: [summary] })).toEqual({
+    events: [summary],
+  });
+});
+
+test('acepta la lista del catálogo', () => {
+  expect(CatalogEventListSchema.parse({ events: [event] })).toEqual({
+    events: [event],
+  });
+});
+
+test('rechaza un precio en CLP con decimales', () => {
+  expect(
+    EventSummarySchema.safeParse({
+      ...event,
+      availability: null,
+      priceClp: 18000.5,
+    }).success,
+  ).toBe(false);
+});
+
+test('acepta un error de la API', () => {
+  const response = {
+    error: { code: 'catalog_unavailable', message: 'Catálogo no disponible' },
+  };
+  expect(ApiErrorSchema.parse(response)).toEqual(response);
+});

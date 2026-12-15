@@ -1,0 +1,20 @@
+{
+  "name": "@ticketera/infra",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"\"",
+    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
+    "lint": "node -e \"\"",
+    "typecheck": "node -e \"\""
+  },
+  "dependencies": {
+    "pg": "latest"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "latest",
+    "@types/pg": "latest",
+    "testcontainers": "latest"
+  }
+}
