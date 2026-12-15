@@ -2,7 +2,7 @@
 
 [Volver al inicio](../../00-inicio.md) · [Hoja de ruta](../../hoja-de-ruta.md) · [Diseño del MVP](../specs/2026-12-15-ticketera-mvp-design.md)
 
-Estado: **Aprobado 2026-12-15**, con sus 11 decisiones.
+Estado: **Aprobado 2026-12-15**, con sus 11 decisiones. **Corrección aprobada 2026-12-15:** nuevo lote 1 (tarea 3b, dependencias de `eventos` y `gateway`). Las tareas 4 a 6 pasan al lote 2 y las tareas 7 y 8 al lote 3. Cada tarea de los lotes 2 y 3 puede cambiar el campo `scripts` del `package.json` de su paquete.
 
 > **Cómo se ejecuta:** por encargos a Codex, un encargo por tarea (el lote 0 es un solo encargo con las tareas 1 a 3). Codex no hace commits: los scripts registran su trabajo. Cada paso usa casillas (`- [ ]`) para el seguimiento.
 
@@ -294,7 +294,42 @@ Reglas de `resolveCorrelationId`:
 
 ## Lote 1
 
-Depende del lote 0. Sus tres tareas van en paralelo. Ninguna toca `package.json`, `pnpm-lock.yaml` ni archivos de otra tarea.
+Corrección aprobada el 2026-12-15. Depende del lote 0 y es un solo encargo. El lote 0 dejó a `eventos` y `gateway` sin `zod` ni `nestjs-pino`, que las tareas 5 y 6 importan directamente: la configuración se lee con zod, y la tarea 5 usa `LoggerModule` y `Logger`. Con el aislamiento de pnpm, un paquete no puede importar lo que no declara.
+
+### Tarea 3b: dependencias de los servicios
+
+**Archivos:**
+
+- Modificar: `services/eventos/package.json` y `services/gateway/package.json`, solo el campo `dependencies`.
+- Modificar: `pnpm-lock.yaml`, solo lo que regenera `pnpm install`.
+
+**Interfaces:**
+
+- Produce: `eventos` y `gateway` declaran `zod`, `nestjs-pino`, `pino` y `pino-http` con los mismos especificadores que ya usan `packages/contracts` (`zod`) y `packages/observability` (los otros tres). `pino` y `pino-http` son dependencias peer de `nestjs-pino`.
+- No cambia nada más: ni los scripts, ni otros paquetes, ni otras versiones del lockfile.
+
+- [ ] **Paso 1:** agregar las 4 dependencias a cada `package.json`, en orden alfabético dentro de `dependencies`.
+- [ ] **Paso 2:** `pnpm install` actualiza el lockfile.
+- [ ] **Paso 3:** verificar.
+  - `pnpm install --frozen-lockfile` termina sin errores.
+  - En `services/eventos` y en `services/gateway`, `node -e "require.resolve('zod'); require.resolve('nestjs-pino')"` termina con código 0.
+  - `pnpm build`, `pnpm test`, `pnpm lint` y `pnpm typecheck` pasan.
+  - `git diff --stat` muestra solo los 3 archivos.
+
+**Criterios de aceptación:**
+
+- CA3b.1: `eventos` y `gateway` resuelven `zod` y `nestjs-pino` desde su carpeta.
+- CA3b.2: `pnpm install --frozen-lockfile` funciona en un clon limpio, y el lockfile no cambia ninguna otra versión resuelta.
+
+## Lote 2
+
+Depende del lote 1. Sus tres tareas van en paralelo. Ninguna toca `pnpm-lock.yaml`, las dependencias de un `package.json` ni archivos de otra tarea. Cada una puede cambiar el campo `scripts` del `package.json` de su paquete, porque el lote 0 los dejó como marcadores:
+
+- `build`: `tsc -p tsconfig.build.json`;
+- `lint`: `eslint src test`, o `eslint test` en `infra`;
+- `typecheck`: `tsc -p tsconfig.json --noEmit`.
+
+`test` y `test:int` se quedan como están. En `infra`, `build` sigue siendo un marcador porque no tiene `src`.
 
 ### Tarea 4: infraestructura en compose
 
@@ -467,9 +502,9 @@ Depende del lote 0. Sus tres tareas van en paralelo. Ninguna toca `package.json`
 
 ---
 
-## Lote 2
+## Lote 3
 
-Depende del lote 1 integrado. Sus dos tareas van en paralelo.
+Depende del lote 2 integrado. Sus dos tareas van en paralelo. La tarea 7 puede cambiar el campo `scripts` de `apps/web/package.json`, con el mismo criterio del lote 2.
 
 ### Tarea 7: `web`, la página de inicio
 
@@ -595,7 +630,7 @@ Solo usa Node 22 (`fetch`, `node:child_process`), sin librerías. Chequeos, en o
 
 ## Cómo se comprueba F1 completa
 
-Lo ejecuta Claude después de integrar el lote 2. Cubre la fila F1 de la hoja de ruta.
+Lo ejecuta Claude después de integrar el lote 3. Cubre la fila F1 de la hoja de ruta.
 
 | Terminada cuando | Comprobación |
 | --- | --- |
@@ -626,8 +661,9 @@ Claude los copia en `AGENTS.md` al aprobarse el plan.
 | Lote | Tareas | Archivos que tocan | Pruebas existentes que cambia | Depende de |
 | --- | --- | --- | --- | --- |
 | 0 | T1 · T2 · T3 (un solo encargo) | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `.npmrc`, `.nvmrc`, `tsconfig.base.json`, `jest.preset.js`, `eslint.config.mjs`, `.prettierrc.json`, `.gitattributes`, `.gitignore`, `.dockerignore`, `.env.example`, `{services/eventos,services/gateway,apps/web,infra}/package.json`, `packages/contracts/`, `packages/observability/`, `infra/seed/catalog.json` | — | — |
-| 1 | T4 · T5 · T6 | T4: `compose.yaml`, `infra/postgres/`, `infra/test/`, `infra/tsconfig.json`, `infra/jest.config.js` · T5: `services/eventos/` salvo `package.json` · T6: `services/gateway/` salvo `package.json` | — | Lote 0 |
-| 2 | T7 · T8 | T7: `apps/web/` salvo `package.json` · T8: `scripts/smoke-f1.mjs` | — | Lote 1 |
+| 1 | T3b | `services/eventos/package.json` y `services/gateway/package.json` (solo `dependencies`), `pnpm-lock.yaml` | — | Lote 0 |
+| 2 | T4 · T5 · T6 | T4: `compose.yaml`, `infra/postgres/`, `infra/test/`, `infra/tsconfig.json`, `infra/jest.config.js`, `scripts` de `infra/package.json` · T5: `services/eventos/`, del `package.json` solo `scripts` · T6: `services/gateway/`, del `package.json` solo `scripts` | — | Lote 1 |
+| 3 | T7 · T8 | T7: `apps/web/`, del `package.json` solo `scripts` · T8: `scripts/smoke-f1.mjs` | — | Lote 2 |
 
 ## Dependencias nuevas
 
@@ -637,7 +673,7 @@ Raíz: `typescript` · `@types/node` · `jest` · `ts-jest` · `@types/jest` · 
 
 `packages/observability`: `nestjs-pino` · `pino` · `pino-http` · `@nestjs/common` · `@nestjs/core` · `@nestjs/platform-express` · `@nestjs/testing` · `supertest` · `@types/supertest` · `reflect-metadata` · `rxjs`
 
-`services/eventos` y `services/gateway`: `@nestjs/common` · `@nestjs/core` · `@nestjs/platform-express` · `@nestjs/terminus` · `reflect-metadata` · `rxjs` · `pg` · `@types/pg` · `@nestjs/testing` · `supertest` · `@types/supertest` · `testcontainers` · `@testcontainers/postgresql`. Solo `eventos`: `kysely`. Solo `gateway`: `ioredis` · `@testcontainers/redis`
+`services/eventos` y `services/gateway`: `zod` · `nestjs-pino` · `pino` · `pino-http` (agregadas por la tarea 3b) · `@nestjs/common` · `@nestjs/core` · `@nestjs/platform-express` · `@nestjs/terminus` · `reflect-metadata` · `rxjs` · `pg` · `@types/pg` · `@nestjs/testing` · `supertest` · `@types/supertest` · `testcontainers` · `@testcontainers/postgresql`. Solo `eventos`: `kysely`. Solo `gateway`: `ioredis` · `@testcontainers/redis`
 
 `infra`: `testcontainers` · `@testcontainers/postgresql` · `pg` · `@types/pg`
 
