@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EventSeedSchema, VenueSeedSchema } from './catalog';
+import { ReservationStatusSchema } from './reservations';
 
 export const AvailabilitySchema = z.enum(['available', 'few_left', 'sold_out']);
 export const VenueSummarySchema = z.object({
@@ -26,8 +27,51 @@ export const EventListResponseSchema = z.object({
   events: z.array(EventSummarySchema),
 });
 export const ApiErrorSchema = z.object({
-  error: z.object({ code: z.string(), message: z.string() }),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    seats: z.array(z.string()).optional(),
+    reservationId: z.uuid().optional(),
+    status: ReservationStatusSchema.optional(),
+    retryAfterSeconds: z.int().optional(),
+  }),
 });
+
+export const ERROR_CODES = {
+  invalid_request: { status: 400, message: 'La solicitud no es válida.' },
+  invalid_seats: {
+    status: 400,
+    message: 'Algunos asientos no existen en este evento.',
+  },
+  unauthorized: { status: 401, message: 'Tu sesión terminó.' },
+  invalid_credentials: {
+    status: 401,
+    message: 'Correo o contraseña incorrectos.',
+  },
+  event_not_found: { status: 404, message: 'No encontramos el evento.' },
+  reservation_not_found: { status: 404, message: 'No encontramos la reserva.' },
+  not_found: { status: 404, message: 'No encontramos lo que buscas.' },
+  seats_unavailable: {
+    status: 409,
+    message: 'Esos asientos ya no están disponibles.',
+  },
+  active_hold_exists: {
+    status: 409,
+    message: 'Ya tienes una retención activa en este evento.',
+  },
+  reservation_not_held: {
+    status: 409,
+    message: 'La reserva ya no está retenida.',
+  },
+  rate_limited: {
+    status: 429,
+    message: 'Demasiados intentos. Prueba de nuevo en N s.',
+  },
+  reservations_unavailable: {
+    status: 503,
+    message: 'Las reservas no están disponibles. Prueba de nuevo.',
+  },
+} as const;
 
 export type Availability = z.infer<typeof AvailabilitySchema>;
 export type VenueSummary = z.infer<typeof VenueSummarySchema>;
