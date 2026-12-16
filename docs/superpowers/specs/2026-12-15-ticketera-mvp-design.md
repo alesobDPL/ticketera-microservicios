@@ -10,7 +10,9 @@ Cada decisión lleva una de estas marcas:
 - **Propuesto:** falta que el propietario lo apruebe.
 - **Pendiente:** está sin decidir y no se usa como requisito.
 
-Hoy todas las decisiones de este documento están aprobadas. Un cambio posterior entra como Propuesto hasta que el propietario lo apruebe.
+Un cambio posterior entra como Propuesto hasta que el propietario lo apruebe.
+
+**Ampliaciones para F2 (Propuesto 2026-12-16).** Precisan lo que F2 necesita para planificarse, sin cambiar lo aprobado. Están en los bloques marcados "Ampliación F2" de las secciones [6.1](#61-parámetros), [7.1](#71-pasos), [8](#8-datos-por-servicio), [9](#9-seguridad), [11.4](#114-pantallas-clave-y-estados) y [12](#12-pruebas). Todo lo demás sigue Aprobado el 2026-12-15.
 
 ## 1. Intención
 
@@ -228,6 +230,23 @@ flowchart LR
 | "Hacer fallar pagos" | Todos los intentos de cobro reciben 503 |
 | Máximo de asientos por retención | 6 |
 
+**Ampliación F2 (Propuesto 2026-12-16).** Parámetros nuevos, también por variables de entorno:
+
+| Parámetro | Valor | Dónde |
+| --- | --- | --- |
+| Vida de la caché de disponibilidad | 1 s (ya aprobado), y se borra después de cada commit que cambia asientos | `reservas` |
+| Sondeo del plano | 2 s (ya aprobado). Se pausa con la pestaña oculta y se reanuda al volver | `web` |
+| `lock_timeout` | 1 s | `reservas` |
+| `statement_timeout` | 2 s en `reservas`; 1 s en `gateway` y `eventos` | por conexión |
+| `idle_in_transaction_session_timeout` | 5 s | `reservas` |
+| `query_timeout` del cliente `pg` | `statement_timeout` + 500 ms (2,5 s en `reservas`; 1,5 s en `gateway` y `eventos`) | por pool |
+| Timeout HTTP de `gateway` a `reservas` | 3 s (más que el `statement_timeout`, para que llegue el 409 y no un corte) | `gateway` |
+| Rate limit: crear invitado (`POST /auth/guest`) | 5 por IP en 10 min | `gateway` |
+| Rate limit: login fijo (`POST /auth/login`) | 10 por IP en 5 min | `gateway` |
+| Rate limit: escrituras con sesión (`POST` y `DELETE /reservations…`) | 30 por usuario por minuto | `gateway` |
+| Rate limit: lecturas (`GET /events…`, `/me`, `/reservations/active`) | 300 por minuto, por usuario si hay sesión y si no por IP | `gateway` |
+| Perfil de carga (k6) | Todos los límites se suben por variable de entorno, y el informe lo dice (ya aprobado en la sección 10) | `gateway` |
+
 ### 6.2 Modo demo
 
 **Aprobado 2026-12-15.**
@@ -278,6 +297,33 @@ flowchart LR
 6. **Entradas** (`entradas-avisos`). Recibe `reservation.confirmed` y emite una entrada por asiento, con su QR, y envía el correo a Mailpit. Usa solo los datos del mensaje y es idempotente por reserva.
 7. **Interfaz.** Después de pagar, la interfaz consulta `GET /reservations/{id}` cada 1 s hasta llegar a un estado final. El SSE es solo para la consola.
 
+**Ampliación F2 (Propuesto 2026-12-16): plano, retención, soltar y barrido.**
+
+- **Plano.**
+  - La caché vive en `reservas`, que es su dueño (sección 5.1): una clave por evento, con vida de 1 s. `reservas` la borra después del commit de cada retención, liberación o vencimiento. Si Redis falla, `reservas` lee de PostgreSQL y lo registra.
+  - `gateway` no guarda caché propia. Combina la estructura del evento (de `eventos`, que suma una ruta de detalle con su plano) con los estados (de `reservas`).
+  - El plano es igual para todos: cada asiento es `available`, `held` o `sold`, sin decir de quién. La interfaz marca como "tu retención" los asientos que le devuelve `GET /reservations/active`.
+  - Un asiento que está en `eventos` pero no en `reservas` se muestra como no disponible, y `gateway` lo registra con `warn`.
+  - Peor caso para que otro navegador vea un cambio: 1 s de caché más 2 s de sondeo, es decir 3 s, como pide F2.
+- **Retener.**
+  - `gateway` valida: sesión, entre 1 y 6 asientos, sin repetidos y el evento existe. Después llama a `reservas` con `userId`, tipo de comprador, nombre y correo del comprador, la copia del evento (nombre, fecha y precio, leídos de `eventos`) y los ids de los asientos. El cliente solo envía `eventId` y los ids de los asientos.
+  - `reservas` vuelve a validar el máximo de 6 y que los asientos existan en `event_seats`. Toma las etiquetas de `event_seats` y calcula el total como precio × cantidad.
+  - Nivel de aislamiento `READ COMMITTED`. Después de bloquear, revisa que todos los asientos estén en `available`.
+  - **Orden de bloqueo en todo `reservas`:** primero la fila de la reserva, si la hay, y después sus asientos con `ORDER BY seat_id`. La retención solo bloquea asientos. Así, retener, soltar y el barrido no pueden formar un ciclo.
+  - **Respuestas:**
+    - 201 con la reserva, sus asientos, el total, `expiresAt` y `secondsLeft` (calculado con `now()` de PostgreSQL; la interfaz cuenta hacia atrás desde ahí y no depende del reloj del navegador).
+    - 409 `seats_unavailable`, con la lista de asientos no disponibles. También para un deadlock (`40P01`) o un `lock_timeout` (`55P03`); en esos dos casos la lista va con todos los pedidos.
+    - 409 `active_hold_exists`, con el id de la reserva activa, cuando choca con el índice único parcial (`23505`).
+    - 400 si el pedido no es válido, y 503 `reservations_unavailable` si `reservas` no responde a tiempo.
+  - Si `gateway` corta por timeout pero `reservas` alcanzó a confirmar, la retención existe: al reabrir el plano se retoma, y un nuevo intento recibe `active_hold_exists`.
+- **Retención activa.** `GET /reservations/active?eventId=` devuelve solo una reserva en `HELD` con `expiresAt > now()`, o 404. Una retención vencida que el barrido todavía no procesa (hasta 5 s) no se retoma; si en ese lapso el usuario intenta retener, recibe `active_hold_exists` y puede reintentar.
+- **Soltar** (`DELETE /reservations/{id}`). Bloquea la reserva, verifica que sea del usuario y que esté en `HELD`, la pasa a `CANCELLED` y libera sus asientos en la misma transacción. Responde 204. Si la reserva no es del usuario o no existe, 404 (no 403, para no revelar que existe). Si ya no está en `HELD`, 409 con el estado actual.
+- **Barrido.**
+  - Corre dentro de `reservas` cada 5 s. Toma un lock en Redis con `SET NX` y una vida de 4,5 s; si no lo obtiene, no hace nada en esa vuelta.
+  - Elige reservas en `HELD` con `expiresAt <= now()` usando `FOR UPDATE SKIP LOCKED`, en tandas de hasta 100. Para cada una, en su propia transacción, vuelve a comprobar el estado, la pasa a `EXPIRED` y libera sus asientos. Al final borra la caché de los eventos afectados.
+  - En F2 solo hace la transición `HELD → EXPIRED`. Las demás del barrido llegan con F3 y F6.
+- **Sin mensajería en F2.** `reservas` no publica `reservation.cancelled` ni `reservation.expired`, ni trazas a `demo.traces`: empiezan cuando exista el outbox (F3) y la consola (F6).
+
 ### 7.2 Estados de una reserva
 
 **Regla para toda transición:**
@@ -324,6 +370,19 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Seed de carga (Aprobado 2026-12-15):** crea usuarios `load-NNN@demo.local` para k6. Solo se usa en el perfil de carga.
 - **Chips "Agotado" y "Quedan pocos":** salen de los conteos de `reservas`, y `gateway` los combina con el catálogo. "Quedan pocos" se muestra con menos del 15 % libre.
 
+**Ampliación F2 (Propuesto 2026-12-16): lo que se construye en F2.**
+
+- **`gateway`:** la tabla `users` completa, con migraciones Kysely como en `eventos`. Seed de los 2 usuarios fijos: sus contraseñas están en `.env` (en `.env.example`, valores ficticios) y se guardan con hash argon2 al sembrar. Seed de carga `load-NNN@demo.local`, solo si se pide por variable de entorno (perfil de carga).
+- **`eventos`:** sin tablas nuevas. Suma una ruta de detalle de un evento con su recinto y sus asientos.
+- **`reservas` (servicio nuevo):**
+  - `event_seats`: evento, asiento, etiqueta, estado (`available`, `held` o `sold`) y reserva. Un asiento `held` tiene reserva; uno `available` no. Un `sold` sembrado (Jazz) no la tiene.
+  - `reservations`: usuario, tipo de comprador, nombre y correo del comprador, evento con copia de nombre, fecha y precio, estado, `expiresAt`, total, `correlationId` y fecha de creación. El estado admite desde ya los 6 de la tabla 7.2, para que el índice único parcial sobre `(user_id, event_id)` cubra `HELD` y `PAYMENT_PENDING` sin cambiarse en F3. En F2 solo se escriben `HELD`, `EXPIRED` y `CANCELLED`.
+  - `reservation_seats`: reserva, asiento y etiqueta.
+  - **No entran en F2:** `outbox`, `processed_messages`, la clave de idempotencia, `confirmedAt`, `refundStatus`, `packages/messaging` ni la conexión a RabbitMQ. Llegan con F3, que agrega esas columnas en su propia migración.
+  - Usa PostgreSQL (`reservas_db`) y Redis (caché de disponibilidad y lock del barrido). Su `/health/ready` revisa ambos.
+- **Seed de `reservas`:** lee el mismo `infra/seed/catalog.json` y crea las filas de `event_seats` con `venueSeats`. Solo inserta lo que falta: nunca cambia el estado de un asiento existente ni borra, así que reiniciar el servicio no libera retenciones. Jazz entra con todos sus asientos en `sold`. Borrar y volver a sembrar queda para el reinicio nocturno (F9).
+- **Chips de disponibilidad:** F2 los llena (en F1 iban en `null`). `reservas` da los conteos por evento, con la misma caché de 1 s. Si `reservas` no responde, `gateway` devuelve `null` y la lista de eventos sigue funcionando.
+
 ## 9. Seguridad
 
 - **Sesión (Aprobado 2026-12-15):** JWT en una cookie `httpOnly`, `SameSite=Lax` y `Secure` en público, con una vida de 12 h. Como es una demo, no hay refresh.
@@ -349,6 +408,25 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Secretos:** `.env` va en `.gitignore` y `.env.example` lleva solo valores de ejemplo. Ahí van también la clave del JWT y la clave HMAC del QR.
 - **Correo:** solo Mailpit, con direcciones `@demo.local`.
 - **Reinicio nocturno** en el servidor público: borra invitados, reservas y entradas, y vuelve al seed.
+
+**Ampliación F2 (Propuesto 2026-12-16).**
+
+- **Rate limit: qué clave se usa.**
+  - Con sesión, la clave es el `userId` del JWT ya verificado. No depende de ninguna cabecera que el cliente pueda falsificar.
+  - Sin sesión (crear invitado, login fijo y lecturas anónimas), la clave es la IP del cliente, que se obtiene con una sola función de `gateway`:
+    - Por defecto (`TRUST_PROXY=false`, en local y en F2) usa la dirección del socket e **ignora `x-forwarded-for`**. Detrás del rewrite de Next esa dirección es la del contenedor `web`, así que en local todos los anónimos comparten un mismo contador. Es aceptable: en local no hay abuso que contener, y el límite sigue acotando el total.
+    - En F9 (`TRUST_PROXY=true`) toma la última entrada de `x-forwarded-for`. El proxy HTTPS de confianza debe **sobrescribir** esa cabecera con la IP real. Next la deja pasar sin cambios porque ya viene llena, y el cliente no puede inyectar una propia. F9 lo comprueba.
+  - El contador vive en Redis, con ventana fija (`INCR` y vida de la ventana). La librería la decide el constructor.
+  - Al pasar el límite responde 429 `rate_limited`, con `Retry-After` y un mensaje en español.
+  - Si Redis no responde, el rate limit deja pasar y lo registra con `warn`. La corrección no depende de él: el máximo de 6 asientos y una retención por evento se aplican en PostgreSQL.
+- **Sesión.**
+  - JWT firmado con `JWT_SECRET` (en `.env`), con `sub` (id del usuario) y su tipo. Cookie `httpOnly` y `SameSite=Lax`. `Secure` se activa por variable de entorno (apagado en local, encendido en F9).
+  - `POST /auth/login` existe solo si `FIXED_LOGIN_ENABLED=true` (encendido en local, apagado en F9). Si está apagado, responde 404.
+  - Credenciales inválidas: 401 con un mensaje genérico, sin decir si el correo existe.
+  - `web` reenvía a `gateway` todas las rutas de la API con un rewrite general (`/api/:path*`). La cookie queda en el mismo origen que la página.
+- **Aislamiento entre invitados.** Las rutas de reservas buscan siempre por id **y** por `userId`. La reserva de otro usuario responde 404, igual que una que no existe.
+- **Cabeceras internas.** `gateway` arma cada pedido a los servicios: no reenvía cabeceras del cliente. Solo agrega el `x-correlation-id` propio y la cabecera interna con el id del usuario.
+- **Logs.** El sondeo exitoso (`GET /events/{id}/seats` y `GET /reservations/active`) se registra en `debug`, para no escribir una línea cada 2 s por usuario. Los errores y los 429 se registran en `warn`.
 
 ## 10. Observabilidad y medición
 
@@ -448,6 +526,29 @@ Son los valores de la dirección elegida. En el código van como variables CSS s
 | Login | — | Spinner en el botón | "Entrar como demo" y, solo en local, el formulario con etiquetas visibles | Credenciales inválidas, junto al campo |
 | Consola demo | "Haz una compra para ver la saga" | Conectando | Saga, servicios y log | "Consola desconectada, reintentando". La compra sigue funcionando |
 
+**Ampliación F2 (Propuesto 2026-12-16): detalle de "Evento (plano)", login y sesión.** Sin tokens ni componentes nuevos; solo estados y textos.
+
+- **`Seat` suma un quinto estado, "tu retención":** el mismo estilo que "tu selección" (acento), más un ícono de candado en SVG para que no dependa del color. No se puede alternar. `aria-label` "Asiento F7, retenido por ti". La leyenda del plano lo incluye.
+- **Estados de la pantalla "Evento (plano)":**
+
+| Estado | Qué se ve |
+| --- | --- |
+| Sin sesión | El plano es visible y se puede elegir. El botón principal de `PurchaseSummary` dice "Entrar como demo y retener": crea el invitado y retiene la misma selección. En local, debajo, el enlace "Entrar con usuario" lleva al login y vuelve al evento |
+| Eligiendo | De 1 a 6 asientos. Al intentar el séptimo, no se marca y aparece "Máximo 6 asientos por compra" (`aria-live="polite"`). Botón "Retener asientos" |
+| Reteniendo | Spinner en el botón; el plano no acepta cambios hasta la respuesta |
+| Con retención activa | Recién creada o retomada al abrir el plano. Sus asientos en "tu retención"; el resto del plano se ve pero no se puede elegir. `PurchaseSummary` con asientos, total, `HoldTimer` y "Soltar asientos". Si se retomó, una línea: "Retomaste tu reserva" |
+| Soltada | Vuelve a "Eligiendo", sin selección, con el aviso "Soltaste tus asientos" |
+| Venció | `HoldTimer` en 0 muestra "Tu reserva venció" y el botón "Elegir de nuevo". La interfaz confirma con `GET /reservations/active` antes de mostrarlo |
+| 409 `seats_unavailable` | "Esos asientos ya no están disponibles: F7, F8". Los quita de la selección, mantiene el resto y refresca el plano en ese momento |
+| 409 `active_hold_exists` | Por ejemplo, desde otra pestaña: carga esa retención y pasa a "Con retención activa" |
+| 429 | `InlineError` "Demasiados intentos. Prueba de nuevo en N s" (de `Retry-After`) |
+| Falla el sondeo | Mantiene el último plano. Tras 2 fallas seguidas muestra "Sin conexión. Reintentando…", sin bloquear |
+| Sesión vencida (401) | Lleva al login con el aviso "Tu sesión terminó" |
+
+- **En F2 no hay botón de pago.** `PurchaseSummary` termina en el temporizador y "Soltar asientos". F3 agrega "Pagar (simulado)".
+- **`TopBar`:** sin sesión, "Entrar". Con sesión, el nombre (el del invitado es al azar) y "Salir".
+- **Login:** la pantalla de la tabla, con "Entrar como demo" y, solo si el login fijo está encendido, el formulario.
+
 ### 11.5 Viewports
 
 - **1440 y 1280 px:**
@@ -485,6 +586,20 @@ Esto guía las capturas de Playwright y la revisión visual.
   - falla de pago con asientos liberados;
   - capturas de la sección 11.4 en los viewports de la 11.5.
 - **Carga (k6):** el escenario de la sección 10.
+
+**Ampliación F2 (Propuesto 2026-12-16): pruebas que exige F2.**
+
+- **Integración, todas con `postgres:17-alpine`:**
+  - N retenciones paralelas del mismo asiento dejan exactamente 1, y las demás reciben 409;
+  - retenciones con asientos cruzados terminan sin deadlock (todas con 201 o 409, ninguna con 503);
+  - el mismo usuario, con dos retenciones paralelas en un evento, queda con una sola;
+  - el barrido y "soltar" en paralelo sobre la misma reserva terminan en un solo estado, con los asientos libres;
+  - un `lock_timeout` vencido responde 409 y no deja nada retenido;
+  - el seed de `reservas`, ejecutado dos veces con una retención activa, no la libera;
+  - el rate limit responde 429 con `Retry-After`, y un `x-forwarded-for` falso no cambia la clave con `TRUST_PROXY=false`.
+- **Gateway:** un invitado no puede ver, soltar ni retomar la reserva de otro (404 en todos los casos).
+- **End-to-end (Playwright):** dos sesiones; una retiene y la otra ve el asiento ocupado en 3 s o menos y recibe 409 si lo intenta; al soltar, la otra lo ve libre. Capturas de los estados nuevos del plano en 375 y 1440 px.
+- **k6:** el script del escenario de retención en `load/k6/`, con los usuarios de carga, más la consulta de invariante de la sección 10. En F2 basta con que corra en local y la invariante se cumpla; el informe con cifras es de F7.
 
 ## 13. Organización del repositorio
 
