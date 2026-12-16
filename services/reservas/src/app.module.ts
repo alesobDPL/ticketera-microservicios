@@ -11,10 +11,23 @@ import {
   RedisHealthIndicator,
 } from './health/health.controller';
 import { REDIS, ReservasRedis } from './redis';
+import { ReservationsController } from './reservations/reservations.controller';
+import { ReservationsRepository } from './reservations/reservations.repository';
+import { ReservationsService } from './reservations/reservations.service';
+import { AvailabilityCache } from './seats/availability.cache';
+import { SeatStatesController } from './seats/seat-states.controller';
+import { SeatsRepository } from './seats/seats.repository';
 
 @Module({
-  controllers: [HealthController],
-  providers: [PostgresHealthIndicator, RedisHealthIndicator],
+  controllers: [HealthController, SeatStatesController, ReservationsController],
+  providers: [
+    PostgresHealthIndicator,
+    RedisHealthIndicator,
+    AvailabilityCache,
+    SeatsRepository,
+    ReservationsRepository,
+    ReservationsService,
+  ],
 })
 export class AppModule {
   static register(config: ReservasConfig): DynamicModule {
@@ -27,7 +40,11 @@ export class AppModule {
             service: 'reservas',
             correlation: 'propagate',
             level: config.LOG_LEVEL,
-            debugPaths: [/^\/availability$/, /^\/events\/[^/]+\/seat-states$/],
+            debugPaths: [
+              /^\/availability$/,
+              /^\/events\/[^/]+\/seat-states$/,
+              /^\/reservations\/active$/,
+            ],
           }),
         ),
       ],

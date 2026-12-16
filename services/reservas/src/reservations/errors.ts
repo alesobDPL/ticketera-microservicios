@@ -1,0 +1,54 @@
+import { HttpException } from '@nestjs/common';
+import { ERROR_CODES, type ReservationStatus } from '@ticketera/contracts';
+
+type ReservationFailure =
+  | {
+      code:
+        | 'invalid_request'
+        | 'invalid_seats'
+        | 'unauthorized'
+        | 'reservation_not_found';
+    }
+  | { code: 'seats_unavailable'; seats: string[] }
+  | { code: 'active_hold_exists'; reservationId: string }
+  | { code: 'reservation_not_held'; status: ReservationStatus };
+
+export class ReservationError extends Error {
+  constructor(readonly failure: ReservationFailure) {
+    super(ERROR_CODES[failure.code].message);
+    this.name = ReservationError.name;
+  }
+
+  toHttpException(): HttpException {
+    const { status, message } = ERROR_CODES[this.failure.code];
+    return new HttpException({ error: { ...this.failure, message } }, status);
+  }
+}
+
+export async function handleHoldFailure(
+  error: unknown,
+  seatIds: string[],
+  findBlockingId: () => Promise<string | undefined>,
+): Promise<void> {
+  if (error instanceof Error && 'code' in error) {
+    if (error.code === '40P01' || error.code === '55P03') {
+      throw new ReservationError({ code: 'seats_unavailable', seats: seatIds });
+    }
+    if (
+      error.code === '23505' &&
+      'constraint' in error &&
+      error.constraint === 'reservations_one_active_hold'
+    ) {
+      const reservationId = await findBlockingId();
+      if (reservationId !== undefined) {
+        throw new ReservationError({
+          code: 'active_hold_exists',
+          reservationId,
+        });
+      }
+      // La reserva conflictiva se soltó entre el rollback y la consulta.
+      return;
+    }
+  }
+  throw error;
+}
