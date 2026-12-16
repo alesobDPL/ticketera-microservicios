@@ -2,10 +2,14 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { getInstanceId } from '@ticketera/observability';
+import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
 import pino from 'pino';
 import { AppModule } from './app.module';
+import { seedUsers } from './auth/users.seed';
 import { readConfig, type GatewayConfig } from './config';
+import { GatewayDatabase } from './db/database';
+import { migrateDatabase } from './db/migrate';
 
 export async function createApp(
   config: GatewayConfig,
@@ -18,6 +22,8 @@ export async function createApp(
     },
   );
   app.disable('x-powered-by');
+  app.set('trust proxy', false);
+  app.use(cookieParser());
   app.useLogger(app.get(Logger));
   return app;
 }
@@ -27,6 +33,9 @@ async function bootstrap(): Promise<void> {
   const app = await createApp(config);
   app.enableShutdownHooks();
   try {
+    const db = app.get(GatewayDatabase);
+    await migrateDatabase(db);
+    await seedUsers(db, config);
     await app.listen(config.PORT, '0.0.0.0');
   } catch (error) {
     await app.close();

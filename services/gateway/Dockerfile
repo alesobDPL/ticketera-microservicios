@@ -13,6 +13,7 @@ COPY --from=build /app/packages/contracts ./packages/contracts
 COPY --from=build /app/packages/observability ./packages/observability
 COPY --from=build /app/services/gateway/node_modules ./services/gateway/node_modules
 COPY --from=build /app/services/gateway/dist ./services/gateway/dist
+WORKDIR /app/services/gateway
 USER node
 EXPOSE 4000
-CMD ["node", "services/gateway/dist/main.js"]
+CMD ["node", "dist/main.js"]

@@ -4,6 +4,7 @@ describe('configuración de gateway', () => {
   const env = {
     DATABASE_URL: 'postgres://gateway:demo@localhost:5432/gateway_db',
     REDIS_URL: 'redis://localhost:6379',
+    JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
   };
 
   it('nombra EVENTOS_URL si falta', () => {
@@ -19,6 +20,57 @@ describe('configuración de gateway', () => {
       PORT: 4000,
       EVENTOS_TIMEOUT_MS: 2000,
       LOG_LEVEL: 'info',
+      COOKIE_SECURE: false,
+      FIXED_LOGIN_ENABLED: false,
+      LOAD_USERS_COUNT: 0,
+      TRUST_PROXY: false,
+      RATE_LIMIT_GUEST: '5/600',
+      RATE_LIMIT_LOGIN: '10/300',
+      RATE_LIMIT_WRITE: '30/60',
+      RATE_LIMIT_READ: '300/60',
     });
   });
+
+  it('rechaza un JWT_SECRET corto', () => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        JWT_SECRET: 'corto',
+      }),
+    ).toThrow('JWT_SECRET');
+  });
+
+  it('exige ambas contraseñas con el login fijo encendido', () => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        FIXED_LOGIN_ENABLED: 'true',
+      }),
+    ).toThrow('FIXED_USER_1_PASSWORD, FIXED_USER_2_PASSWORD');
+  });
+
+  it('exige la contraseña de carga cuando se configuran usuarios de carga', () => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        LOAD_USERS_COUNT: '3',
+      }),
+    ).toThrow('LOAD_USERS_PASSWORD');
+  });
+
+  it.each(['abc', '0/60', '5/0', '1.5/60'])(
+    'rechaza RATE_LIMIT_READ=%s',
+    (limit) => {
+      expect(() =>
+        readConfig({
+          ...env,
+          EVENTOS_URL: 'http://localhost:4001',
+          RATE_LIMIT_READ: limit,
+        }),
+      ).toThrow('RATE_LIMIT_READ');
+    },
+  );
 });

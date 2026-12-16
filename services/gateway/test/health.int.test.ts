@@ -25,6 +25,7 @@ describe('health de gateway', () => {
       readConfig({
         DATABASE_URL: postgres.getConnectionUri(),
         REDIS_URL: redis.getConnectionUrl(),
+        JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
         EVENTOS_URL: 'http://127.0.0.1:1',
         LOG_LEVEL: 'silent',
       }),

@@ -1,20 +1,55 @@
 import { z } from 'zod';
 
-const configSchema = z.object({
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  DATABASE_URL: z.url(),
-  REDIS_URL: z.url(),
-  EVENTOS_URL: z.url(),
-  EVENTOS_TIMEOUT_MS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .max(2_147_483_647)
-    .default(2000),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
+const flag = z
+  .stringbool({ truthy: ['true'], falsy: ['false'] })
+  .default(false);
+const rateLimit = z.string().refine((value) => {
+  if (value !== value.trim() || !/^[1-9]\d*\/[1-9]\d*$/.test(value))
+    return false;
+  return value.split('/').every((part) => Number.isSafeInteger(Number(part)));
 });
+
+const configSchema = z
+  .object({
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    DATABASE_URL: z.url(),
+    REDIS_URL: z.url(),
+    EVENTOS_URL: z.url(),
+    EVENTOS_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(2_147_483_647)
+      .default(2000),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    JWT_SECRET: z.string().min(32),
+    COOKIE_SECURE: flag,
+    FIXED_LOGIN_ENABLED: flag,
+    FIXED_USER_1_PASSWORD: z.string().optional(),
+    FIXED_USER_2_PASSWORD: z.string().optional(),
+    LOAD_USERS_COUNT: z.coerce.number().int().nonnegative().default(0),
+    LOAD_USERS_PASSWORD: z.string().optional(),
+    TRUST_PROXY: flag,
+    RATE_LIMIT_GUEST: rateLimit.default('5/600'),
+    RATE_LIMIT_LOGIN: rateLimit.default('10/300'),
+    RATE_LIMIT_WRITE: rateLimit.default('30/60'),
+    RATE_LIMIT_READ: rateLimit.default('300/60'),
+  })
+  .superRefine((config, context) => {
+    const requiredPasswords: Array<
+      'FIXED_USER_1_PASSWORD' | 'FIXED_USER_2_PASSWORD' | 'LOAD_USERS_PASSWORD'
+    > = [];
+    if (config.FIXED_LOGIN_ENABLED)
+      requiredPasswords.push('FIXED_USER_1_PASSWORD', 'FIXED_USER_2_PASSWORD');
+    if (config.LOAD_USERS_COUNT > 0)
+      requiredPasswords.push('LOAD_USERS_PASSWORD');
+    for (const variable of requiredPasswords) {
+      if (!config[variable])
+        context.addIssue({ code: 'custom', path: [variable] });
+    }
+  });
 
 export const GATEWAY_CONFIG = Symbol('GATEWAY_CONFIG');
 export type GatewayConfig = z.infer<typeof configSchema>;

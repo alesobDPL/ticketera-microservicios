@@ -12,6 +12,7 @@ import {
 import request from 'supertest';
 import { readConfig } from '../src/config';
 import { createApp } from '../src/main';
+import { RateLimiter } from '../src/rate-limit/rate-limiter';
 
 const mockLogLines: string[] = [];
 jest.mock('@ticketera/observability', () => {
@@ -95,11 +96,13 @@ describe('GET /events', () => {
       readConfig({
         DATABASE_URL: 'postgres://gateway:demo@127.0.0.1:5432/gateway_db',
         REDIS_URL: 'redis://127.0.0.1:6379',
+        JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
         EVENTOS_URL: `http://127.0.0.1:${port}`,
         EVENTOS_TIMEOUT_MS: timeoutMs,
         LOG_LEVEL: 'warn',
       }),
     );
+    jest.spyOn(app.get(RateLimiter), 'retryAfter').mockResolvedValue(undefined);
     await app.init();
     return request(app.getHttpServer());
   }
