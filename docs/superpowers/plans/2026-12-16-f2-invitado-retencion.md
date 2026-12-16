@@ -194,6 +194,8 @@ Tres tareas en paralelo, sin archivos en común: `eventos`, la base de `reservas
 - [ ] **Paso 3: implementar.** `catalog.repository.getEventDetail(id): Promise<CatalogEventDetail | null>`, que lee el evento con su recinto y los asientos de la tabla `seats` del recinto. En `database.ts`, `options: '-c statement_timeout=1000'` y `query_timeout: 1500`.
 - [ ] **Paso 4:** → PASA. Las pruebas existentes de `eventos` siguen pasando sin cambios.
 
+> **Errata (Propuesta, 2026-12-16, aprobada por el propietario en la auditoría de E10):** el Paso 4 no se puede cumplir tal cual junto con el Paso 3: el `statement_timeout=1000` del servidor, exigido por el Paso 3, hace que `health.int.test.ts` (prueba "agota el tiempo de espera de una consulta que supera un segundo") falle con SQLSTATE `57014` antes de que dispare el `query_timeout` del cliente. El Paso 4 queda: → PASA, **salvo la aserción de timeout de `health.int.test.ts`, que pasa a esperar `57014`** (`rejects.toMatchObject({ code: '57014' })` en vez de `rejects.toThrow('Query read timeout')`); el resto de esa prueba y las demás de `eventos` siguen sin cambios. Detalle en `docs/privado/encargos/2026-12-16-e10-eventos-detalle-timeouts.md` § Revisión de Claude.
+
 **Criterios de aceptación:**
 
 - CA2.1: el detalle sale de la base de `eventos`, no del archivo de seed.
