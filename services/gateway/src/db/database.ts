@@ -1,13 +1,8 @@
-import { createRequire } from 'node:module';
 import { Logger, type OnApplicationShutdown } from '@nestjs/common';
 import type { UserType } from '@ticketera/contracts';
-import type { Generated } from 'kysely' with { 'resolution-mode': 'import' };
+import { Kysely, PostgresDialect, sql, type Generated } from 'kysely';
 import { Pool } from 'pg';
 
-// Gateway compila como CommonJS y Node 22 puede cargar Kysely como ESM.
-const { Kysely, PostgresDialect, sql } = createRequire(__filename)(
-  'kysely',
-) as typeof import('kysely', { with: { 'resolution-mode': 'import' } });
 export { sql };
 
 export interface Database {
