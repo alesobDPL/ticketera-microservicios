@@ -3,15 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "build": "node -e \"\"",
+    "build": "next build",
     "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
     "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
-    "lint": "node -e \"\"",
-    "typecheck": "node -e \"\"",
-    "dev": "node -e \"\"",
-    "start": "node -e \"\"",
-    "test:visual": "playwright test visual --pass-with-no-tests",
-    "test:e2e": "playwright test e2e --pass-with-no-tests"
+    "lint": "eslint src e2e",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "next dev",
+    "start": "next start",
+    "test:visual": "playwright test --project=visual",
+    "test:e2e": "playwright test --project=e2e"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
