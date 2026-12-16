@@ -12,7 +12,7 @@ Cada decisión lleva una de estas marcas:
 
 Un cambio posterior entra como Propuesto hasta que el propietario lo apruebe.
 
-**Ampliaciones para F2 (Propuesto 2026-12-16).** Precisan lo que F2 necesita para planificarse, sin cambiar lo aprobado. Están en los bloques marcados "Ampliación F2" de las secciones [6.1](#61-parámetros), [7.1](#71-pasos), [8](#8-datos-por-servicio), [9](#9-seguridad), [11.4](#114-pantallas-clave-y-estados) y [12](#12-pruebas). Todo lo demás sigue Aprobado el 2026-12-15.
+**Ampliaciones para F2 (Aprobado 2026-12-16).** Precisan lo que F2 necesita para planificarse, sin cambiar lo aprobado el 2026-12-15. Están en los bloques marcados "Ampliación F2" de las secciones [6.1](#61-parámetros), [7.1](#71-pasos), [8](#8-datos-por-servicio), [9](#9-seguridad), [11.4](#114-pantallas-clave-y-estados) y [12](#12-pruebas). El propietario confirmó, dentro de esas ampliaciones: que `gateway` pasa a `reservas` el nombre, la fecha y el precio leídos de `eventos` (sección 7.1, "Retener"), en vez de que `reservas` siembre su propia copia; y que F2 llena los chips de disponibilidad de la página de inicio (sección 8), que en F1 iban en `null`.
 
 ## 1. Intención
 
@@ -230,7 +230,7 @@ flowchart LR
 | "Hacer fallar pagos" | Todos los intentos de cobro reciben 503 |
 | Máximo de asientos por retención | 6 |
 
-**Ampliación F2 (Propuesto 2026-12-16).** Parámetros nuevos, también por variables de entorno:
+**Ampliación F2 (Aprobado 2026-12-16).** Parámetros nuevos, también por variables de entorno:
 
 | Parámetro | Valor | Dónde |
 | --- | --- | --- |
@@ -297,7 +297,7 @@ flowchart LR
 6. **Entradas** (`entradas-avisos`). Recibe `reservation.confirmed` y emite una entrada por asiento, con su QR, y envía el correo a Mailpit. Usa solo los datos del mensaje y es idempotente por reserva.
 7. **Interfaz.** Después de pagar, la interfaz consulta `GET /reservations/{id}` cada 1 s hasta llegar a un estado final. El SSE es solo para la consola.
 
-**Ampliación F2 (Propuesto 2026-12-16): plano, retención, soltar y barrido.**
+**Ampliación F2 (Aprobado 2026-12-16): plano, retención, soltar y barrido.**
 
 - **Plano.**
   - La caché vive en `reservas`, que es su dueño (sección 5.1): una clave por evento, con vida de 1 s. `reservas` la borra después del commit de cada retención, liberación o vencimiento. Si Redis falla, `reservas` lee de PostgreSQL y lo registra.
@@ -370,7 +370,7 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Seed de carga (Aprobado 2026-12-15):** crea usuarios `load-NNN@demo.local` para k6. Solo se usa en el perfil de carga.
 - **Chips "Agotado" y "Quedan pocos":** salen de los conteos de `reservas`, y `gateway` los combina con el catálogo. "Quedan pocos" se muestra con menos del 15 % libre.
 
-**Ampliación F2 (Propuesto 2026-12-16): lo que se construye en F2.**
+**Ampliación F2 (Aprobado 2026-12-16): lo que se construye en F2.**
 
 - **`gateway`:** la tabla `users` completa, con migraciones Kysely como en `eventos`. Seed de los 2 usuarios fijos: sus contraseñas están en `.env` (en `.env.example`, valores ficticios) y se guardan con hash argon2 al sembrar. Seed de carga `load-NNN@demo.local`, solo si se pide por variable de entorno (perfil de carga).
 - **`eventos`:** sin tablas nuevas. Suma una ruta de detalle de un evento con su recinto y sus asientos.
@@ -409,7 +409,7 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Correo:** solo Mailpit, con direcciones `@demo.local`.
 - **Reinicio nocturno** en el servidor público: borra invitados, reservas y entradas, y vuelve al seed.
 
-**Ampliación F2 (Propuesto 2026-12-16).**
+**Ampliación F2 (Aprobado 2026-12-16).**
 
 - **Rate limit: qué clave se usa.**
   - Con sesión, la clave es el `userId` del JWT ya verificado. No depende de ninguna cabecera que el cliente pueda falsificar.
@@ -526,7 +526,7 @@ Son los valores de la dirección elegida. En el código van como variables CSS s
 | Login | — | Spinner en el botón | "Entrar como demo" y, solo en local, el formulario con etiquetas visibles | Credenciales inválidas, junto al campo |
 | Consola demo | "Haz una compra para ver la saga" | Conectando | Saga, servicios y log | "Consola desconectada, reintentando". La compra sigue funcionando |
 
-**Ampliación F2 (Propuesto 2026-12-16): detalle de "Evento (plano)", login y sesión.** Sin tokens ni componentes nuevos; solo estados y textos.
+**Ampliación F2 (Aprobado 2026-12-16): detalle de "Evento (plano)", login y sesión.** Sin tokens ni componentes nuevos; solo estados y textos.
 
 - **`Seat` suma un quinto estado, "tu retención":** el mismo estilo que "tu selección" (acento), más un ícono de candado en SVG para que no dependa del color. No se puede alternar. `aria-label` "Asiento F7, retenido por ti". La leyenda del plano lo incluye.
 - **Estados de la pantalla "Evento (plano)":**
@@ -587,7 +587,7 @@ Esto guía las capturas de Playwright y la revisión visual.
   - capturas de la sección 11.4 en los viewports de la 11.5.
 - **Carga (k6):** el escenario de la sección 10.
 
-**Ampliación F2 (Propuesto 2026-12-16): pruebas que exige F2.**
+**Ampliación F2 (Aprobado 2026-12-16): pruebas que exige F2.**
 
 - **Integración, todas con `postgres:17-alpine`:**
   - N retenciones paralelas del mismo asiento dejan exactamente 1, y las demás reciben 409;
