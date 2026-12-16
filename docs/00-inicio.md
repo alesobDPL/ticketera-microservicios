@@ -9,8 +9,8 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 - **Lote en curso:** ninguno. Los lotes 0 a 3 del plan de F1 están integrados en `feat/esqueleto` (`f0649bd`).
 - **Último avance:** el 2026-12-16 se aceptaron e integraron E6 (ronda 1) y E7. Pruebas del conjunto OK en `f0649bd`. Se levantó la pila completa desde la rama integrada: `pnpm smoke` dio `SMOKE F1 OK`. La revisión visual en el navegador, a 1440 y a 375, coincide con el spec: la página muestra los 4 eventos del seed ordenados por fecha.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** decidir sobre los 2 hallazgos importantes de la revisión final (I1, I2) y 2 preguntas de alcance → propietario. Luego, si corrige, un encargo corto a Codex; si no, `finishing-a-development-branch` y el merge a `main` con el sí del propietario.
-- **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes.
+- **Siguiente paso:** `finishing-a-development-branch` sobre `feat/esqueleto` → Sonnet. Luego el merge a `main` necesita el sí del propietario.
+- **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E5 · servicio gateway | 2 | integrado | — |
 | E6 · web, página de inicio | 3 | integrado | — |
 | E7 · comprobación de la pila | 3 | integrado | — |
+| E8 · correcciones de la revisión final | — | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
