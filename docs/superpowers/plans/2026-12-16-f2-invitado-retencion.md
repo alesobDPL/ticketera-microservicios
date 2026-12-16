@@ -2,7 +2,7 @@
 
 [Volver al inicio](../../00-inicio.md) · [Hoja de ruta](../../hoja-de-ruta.md) · [Diseño del MVP](../specs/2026-12-15-ticketera-mvp-design.md)
 
-Estado: **Propuesto 2026-12-16**. No autoriza implementar hasta que el propietario lo apruebe con sus decisiones y responda las [preguntas abiertas](#preguntas-abiertas).
+Estado: **Aprobado 2026-12-16** por el propietario, en bloque, con las 5 [preguntas abiertas](#preguntas-abiertas) resueltas según la recomendación de cada una.
 
 > **Cómo se ejecuta:** por encargos a Codex, un encargo por tarea (el lote 0 es un solo encargo). Codex no hace commits: los scripts registran su trabajo. Cada paso usa casillas (`- [ ]`) para el seguimiento.
 
