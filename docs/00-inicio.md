@@ -5,11 +5,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 ## Estado actual · actualizado 2026-12-16
 
 - **Fase:** implementación
-- **Funcionalidad activa:** F1 · Esqueleto que corre (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md) · rama: `feat/esqueleto`)
-- **Lote en curso:** ninguno. Los lotes 0 a 3 del plan de F1 están integrados en `feat/esqueleto` (`f0649bd`).
-- **Último avance:** el 2026-12-16 se aceptaron e integraron E6 (ronda 1) y E7. Pruebas del conjunto OK en `f0649bd`. Se levantó la pila completa desde la rama integrada: `pnpm smoke` dio `SMOKE F1 OK`. La revisión visual en el navegador, a 1440 y a 375, coincide con el spec: la página muestra los 4 eventos del seed ordenados por fecha.
+- **Funcionalidad activa:** ninguna. F1 · Esqueleto que corre está en `main` (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md)). Próxima: F2 · Invitado demo, plano y retención (pendiente de diseño).
+- **Lote en curso:** ninguno.
+- **Último avance:** el 2026-12-16, tras la revisión final (sin bloqueantes) y E8 de corrección, `feat/esqueleto` se fusionó a `main` con merge local (`5172ffa`, sin push). `pnpm test:all` quedó en verde sobre `main` fusionada (62 pruebas unitarias, 14 de integración). La rama `feat/esqueleto` se borró; quedan sin borrar las ramas `feat/e1…e8` de cada encargo.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** `finishing-a-development-branch` sobre `feat/esqueleto` → Sonnet. Luego el merge a `main` necesita el sí del propietario.
+- **Siguiente paso:** decidir sobre las ramas `feat/e1…e8` sueltas y sobre el push/despliegue → propietario. Luego, diseño de F2 → subagente Opus.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
