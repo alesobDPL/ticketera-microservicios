@@ -5,7 +5,7 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 
 ARG GATEWAY_URL=http://gateway:4000
-ENV GATEWAY_URL=${GATEWAY_URL} NEXT_TELEMETRY_DISABLED=1
+ENV GATEWAY_URL=${GATEWAY_URL} NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @ticketera/web... build
 
 FROM node:22-alpine AS runtime
