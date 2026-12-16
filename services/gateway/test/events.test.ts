@@ -98,6 +98,7 @@ describe('GET /events', () => {
         REDIS_URL: 'redis://127.0.0.1:6379',
         JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
         EVENTOS_URL: `http://127.0.0.1:${port}`,
+        RESERVAS_URL: 'http://localhost:4002',
         EVENTOS_TIMEOUT_MS: timeoutMs,
         LOG_LEVEL: 'warn',
       }),

@@ -27,6 +27,7 @@ describe('health de gateway', () => {
         REDIS_URL: redis.getConnectionUrl(),
         JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
         EVENTOS_URL: 'http://127.0.0.1:1',
+        RESERVAS_URL: 'http://localhost:4002',
         LOG_LEVEL: 'silent',
       }),
     );

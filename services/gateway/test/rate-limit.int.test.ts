@@ -58,6 +58,7 @@ describe('rate limit de gateway', () => {
       DATABASE_URL: postgres.getConnectionUri(),
       REDIS_URL: redis.getConnectionUrl(),
       EVENTOS_URL: 'http://127.0.0.1:1',
+      RESERVAS_URL: 'http://localhost:4002',
       JWT_SECRET: 'clave-exclusiva-de-pruebas-del-rate-limit',
       RATE_LIMIT_GUEST: '2/600',
       RATE_LIMIT_READ: '1/600',
