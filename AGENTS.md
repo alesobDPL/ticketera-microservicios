@@ -36,7 +36,7 @@ Tu último mensaje es solo el JSON de entrega (el esquema lo envía Claude): com
 
 ## Comandos
 
-Aprobado 2026-12-15 con el plan de F1. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
+Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
 
 | Acción | Comando |
 | --- | --- |
@@ -47,5 +47,8 @@ Aprobado 2026-12-15 con el plan de F1. Las pruebas `*.int.test.ts` necesitan Doc
 | Pruebas visuales (capturas) | `pnpm --filter @ticketera/web test:visual` |
 | Lint | `pnpm lint` |
 | Tipos | `pnpm typecheck` |
+| Comprobación de la pila F2 | `pnpm smoke:f2` |
+| Escenario de carga y su invariante | `pnpm load:hold` |
+| E2E (con la pila arriba) | `pnpm test:e2e` |
 
 <!-- integrar-lote.ps1 ejecuta el comando de "Pruebas (todas)", escrito entre comillas invertidas, si no recibe -Prueba. -->
