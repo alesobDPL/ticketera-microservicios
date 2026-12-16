@@ -7,7 +7,7 @@ const config: NextConfig = {
   output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   outputFileTracingRoot: path.resolve(__dirname, '../..'),
   async rewrites() {
-    return [{ source: '/api/events', destination: `${gatewayUrl}/events` }];
+    return [{ source: '/api/:path*', destination: `${gatewayUrl}/:path*` }];
   },
 };
 

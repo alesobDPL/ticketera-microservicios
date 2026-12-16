@@ -21,10 +21,43 @@
   text-underline-offset: var(--space-8);
 }
 
+.session {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-12);
+  margin-inline-start: auto;
+  min-inline-size: 0;
+}
+
+.user {
+  overflow-wrap: anywhere;
+}
+
+.signOut {
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.signOut:disabled {
+  color: var(--text-muted);
+  cursor: wait;
+}
+
 @media (max-width: 767px) {
   .bar {
     justify-content: space-between;
     gap: var(--space-16);
     padding-inline: var(--space-16);
+  }
+
+  .session {
+    gap: var(--space-8);
   }
 }
