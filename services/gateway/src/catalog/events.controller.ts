@@ -2,6 +2,7 @@ import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import type { ApiError, EventListResponse } from '@ticketera/contracts';
 import { CorrelationId } from '@ticketera/observability';
 import { PinoLogger } from 'nestjs-pino';
+import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import { CatalogUnavailableError, EventosClient } from './eventos.client';
 
 @Controller('events')
@@ -12,6 +13,7 @@ export class EventsController {
   ) {}
 
   @Get()
+  @RateLimit('read')
   async listEvents(
     @CorrelationId() correlationId: string,
   ): Promise<EventListResponse> {
