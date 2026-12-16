@@ -5,11 +5,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 ## Estado actual · actualizado 2026-12-16
 
 - **Fase:** implementación
-- **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama de la funcionalidad: todavía no creada. F1 está en `main`.
-- **Lote en curso:** ninguno.
-- **Último avance:** el plan de F2 quedó aprobado el 2026-12-16 (`6b2cbd4`), en bloque, con sus 5 preguntas resueltas según la recomendación del subagente: `GET /reservations/{id}` mínimo entra en F2; usuarios fijos "Ana Demo"/"Bruno Demo"; `web` lee `FIXED_LOGIN_ENABLED` del entorno de Next; un asiento que el sondeo muestra ocupado se quita de la selección; el barrido sigue sin lock si Redis está caído.
-- **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** crear la rama `feat/f2-invitado-retencion` desde `main`, commitear ahí el spec y el plan, y redactar y lanzar el encargo del lote 0 (tarea 1: contratos, dependencias y esqueleto de `reservas`) → Sonnet.
+- **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
+- **Lote en curso:** lote 1 (tareas 2-4) integrado; lote 2 (tareas 5-7) por redactar.
+- **Último avance:** lote 1 integrado en `feat/f2-invitado-retencion` (E10 eventos, E11 reservas, E12 gateway). E12 necesitó 3 rondas: H2 (ESM de kysely con `ts-jest` + `TS1479` por el override a `NodeNext` que faltaba en su `tsconfig.json`) se corrigió copiando el patrón de `reservas`/`eventos`; verificado de forma independiente con Docker real (test, test:int con Testcontainers, build, typecheck, `docker build` y carga de `argon2`). Pruebas del conjunto: OK.
+- **Bloqueos:** ninguno.
+- **Siguiente paso:** redactar y lanzar los encargos del lote 2 (tarea 5: `reservas` plano/conteos/retener/retomar/soltar; tarea 6: `gateway` detalle/plano/chips/reservas; tarea 7: `web` sesión/login/`TopBar`) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -22,6 +22,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E6 · web, página de inicio | 3 | integrado | — |
 | E7 · comprobación de la pila | 3 | integrado | — |
 | E8 · correcciones de la revisión final | — | integrado | — |
+| E9 · contratos, dependencias y esqueleto de `reservas` (F2 lote 0) | 0 | integrado | — |
+| E10 · `eventos`, detalle y timeouts (F2 lote 1) | 1 | integrado | — |
+| E11 · `reservas`, esquema base y seed (F2 lote 1) | 1 | integrado | — |
+| E12 · `gateway`, usuarios, sesión y rate limit (F2 lote 1) | 1 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
