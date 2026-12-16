@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { CORRELATION_HEADER, isCorrelationId } from '@ticketera/contracts';
 import {
   createLoggerApp,
@@ -7,9 +8,17 @@ import {
 
 // Cada modo usa su propio archivo por el estado estático de nestjs-pino.
 let fixture: Awaited<ReturnType<typeof createLoggerApp>>;
+const responseCookie = 'session=response-secret; HttpOnly';
 
 beforeAll(async () => {
   fixture = await createLoggerApp('origin');
+  fixture.app.use(
+    '/ping',
+    (_request: IncomingMessage, response: ServerResponse, next: () => void) => {
+      response.setHeader('Set-Cookie', responseCookie);
+      next();
+    },
+  );
   await fixture.app.init();
 });
 
@@ -37,6 +46,41 @@ test('origin usa el mismo UUID nuevo en la cabecera, el decorador y los logs', a
   expect(id).not.toBe(incomingId);
   expect(response.body).toEqual({ correlationId: id });
   expectRequestLogs(logLines, id);
+});
+
+test('redacta las cabeceras sensibles de petición y respuesta', async () => {
+  const { client, logLines } = fixture;
+  const cookie = 'session=request-secret';
+  const authorization = 'Bearer request-token';
+  const userAgent = 'logger-test';
+  const response = await client
+    .get('/ping')
+    .set('Cookie', cookie)
+    .set('Authorization', authorization)
+    .set('User-Agent', userAgent)
+    .set(CORRELATION_HEADER, incomingId)
+    .expect(200)
+    .expect('Set-Cookie', responseCookie);
+
+  expect(logLines.map((line) => JSON.parse(line) as unknown)).toContainEqual(
+    expect.objectContaining({
+      msg: 'request completed',
+      req: expect.objectContaining({
+        headers: expect.objectContaining({
+          'user-agent': userAgent,
+          [CORRELATION_HEADER]: incomingId,
+        }),
+      }),
+      res: expect.objectContaining({
+        headers: expect.objectContaining({
+          [CORRELATION_HEADER]: response.get(CORRELATION_HEADER),
+        }),
+      }),
+    }),
+  );
+  for (const value of [cookie, authorization, responseCookie]) {
+    expect(logLines.join('')).not.toContain(value);
+  }
 });
 
 test.each(['/health/live', '/health/ready'])(

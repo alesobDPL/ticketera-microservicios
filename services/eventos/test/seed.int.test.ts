@@ -19,7 +19,7 @@ let postgres: StartedPostgreSqlContainer | undefined;
 let db: CatalogDatabase;
 
 beforeAll(async () => {
-  postgres = await new PostgreSqlContainer('postgres:16-alpine')
+  postgres = await new PostgreSqlContainer('postgres:17-alpine')
     .withDatabase('eventos_db')
     .start();
   db = new CatalogDatabase(postgres.getConnectionUri());
