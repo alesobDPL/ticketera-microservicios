@@ -9,8 +9,8 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 - **Lote en curso:** ninguno. Los lotes 0 a 3 del plan de F1 están integrados en `feat/esqueleto` (`f0649bd`).
 - **Último avance:** el 2026-12-16 se aceptaron e integraron E6 (ronda 1) y E7. Pruebas del conjunto OK en `f0649bd`. Se levantó la pila completa desde la rama integrada: `pnpm smoke` dio `SMOKE F1 OK`. La revisión visual en el navegador, a 1440 y a 375, coincide con el spec: la página muestra los 4 eventos del seed ordenados por fecha.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** revisión final de toda la rama `feat/esqueleto` → Opus (en la sesión). Luego `finishing-a-development-branch`. El merge a `main` necesita el sí del propietario.
-- **Última bitácora:** ninguna todavía.
+- **Siguiente paso:** decidir sobre los 2 hallazgos importantes de la revisión final (I1, I2) y 2 preguntas de alcance → propietario. Luego, si corrige, un encargo corto a Codex; si no, `finishing-a-development-branch` y el merge a `main` con el sí del propietario.
+- **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
