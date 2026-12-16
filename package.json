@@ -1,0 +1,30 @@
+{
+  "name": "ticketera-microservicios",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter \"./packages/**\" build && pnpm -r --filter \"!./packages/**\" build",
+    "test": "pnpm -r test",
+    "test:int": "pnpm -r test:int",
+    "test:all": "pnpm test && pnpm test:int",
+    "test:e2e": "pnpm --filter @ticketera/web test:e2e",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "smoke": "node scripts/smoke-f1.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.3",
+    "ts-jest": "^29.4.15",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

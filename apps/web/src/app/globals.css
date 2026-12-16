@@ -1,0 +1,66 @@
+:root {
+  color-scheme: dark;
+  --bg: #020617;
+  --surface: #0e1223;
+  --surface-console: #0b1120;
+  --surface-sunken: #020617;
+  --border: #334155;
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+  --accent: #22c55e;
+  --on-accent: #022c22;
+  --warning: #f59e0b;
+  --warning-text: #fcd34d;
+  --danger: #ef4444;
+  --danger-text: #fca5a5;
+  --seat-sold: #1e293b;
+  --seat-sold-border: #475569;
+  --focus: #f8fafc;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  --font-heading: 'Playfair Display', serif;
+  --font-body: 'Inter Variable', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', monospace;
+  --font-size-base: 16px;
+  --line-height: 1.5;
+  --font-regular: 400;
+  --font-semibold: 600;
+  --font-bold: 700;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-featured: 16px;
+  --radius-chip: 999px;
+  --motion-duration: 200ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--font-regular) var(--font-size-base) / var(--line-height) var(--font-body);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}

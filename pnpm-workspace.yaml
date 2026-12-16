@@ -1,0 +1,14 @@
+packages:
+  - 'packages/*'
+  - 'services/*'
+  - 'apps/*'
+  - 'infra'
+
+allowBuilds:
+  '@nestjs/core': false
+  '@parcel/watcher': false
+  cpu-features: false
+  protobufjs: false
+  sharp: false
+  ssh2: false
+  unrs-resolver: false

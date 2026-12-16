@@ -36,16 +36,16 @@ Tu último mensaje es solo el JSON de entrega (el esquema lo envía Claude): com
 
 ## Comandos
 
-Pendiente: se completa cuando el plan aprobado fije el stack.
+Aprobado 2026-12-15 con el plan de F1. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
 
 | Acción | Comando |
 | --- | --- |
-| Instalar | |
-| Desarrollo | |
-| Pruebas (todas) | |
-| Pruebas (un archivo) | |
-| Pruebas visuales (capturas) | |
-| Lint | |
-| Tipos | |
+| Instalar | `pnpm install --frozen-lockfile` |
+| Desarrollo | `docker compose up --build` |
+| Pruebas (todas) | `pnpm test:all` |
+| Pruebas (un archivo) | `pnpm --filter <paquete> exec jest <ruta>` |
+| Pruebas visuales (capturas) | `pnpm --filter @ticketera/web test:visual` |
+| Lint | `pnpm lint` |
+| Tipos | `pnpm typecheck` |
 
 <!-- integrar-lote.ps1 ejecuta el comando de "Pruebas (todas)", escrito entre comillas invertidas, si no recibe -Prueba. -->

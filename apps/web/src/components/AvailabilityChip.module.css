@@ -1,0 +1,45 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: fit-content;
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid;
+  border-radius: var(--radius-chip);
+  font-size: calc(var(--font-size-base) * 0.875);
+  font-weight: var(--font-semibold);
+}
+
+.chip::before {
+  content: '';
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-chip);
+}
+
+.chip[data-availability='available'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chip[data-availability='available']::before {
+  background: var(--accent);
+}
+
+.chip[data-availability='few_left'] {
+  border-color: var(--warning);
+  color: var(--warning-text);
+}
+
+.chip[data-availability='few_left']::before {
+  background: var(--warning);
+}
+
+.chip[data-availability='sold_out'] {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.chip[data-availability='sold_out']::before {
+  background: var(--danger);
+}

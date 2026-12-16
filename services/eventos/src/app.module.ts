@@ -1,0 +1,46 @@
+import 'reflect-metadata';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
+import { createLoggerParams } from '@ticketera/observability';
+import { LoggerModule } from 'nestjs-pino';
+import type { DestinationStream } from 'pino';
+import { CatalogRepository } from './catalog/catalog.repository';
+import { EventsController } from './catalog/events.controller';
+import type { Config } from './config';
+import { CatalogDatabase } from './db/database';
+import {
+  HealthController,
+  PostgresHealthIndicator,
+} from './health/health.controller';
+
+@Module({
+  controllers: [EventsController, HealthController],
+  providers: [CatalogRepository, PostgresHealthIndicator],
+})
+export class AppModule {
+  static register(
+    config: Config,
+    destination?: DestinationStream,
+  ): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        TerminusModule,
+        LoggerModule.forRoot(
+          createLoggerParams({
+            service: 'eventos',
+            correlation: 'propagate',
+            level: config.LOG_LEVEL,
+            destination,
+          }),
+        ),
+      ],
+      providers: [
+        {
+          provide: CatalogDatabase,
+          useFactory: () => new CatalogDatabase(config.DATABASE_URL),
+        },
+      ],
+    };
+  }
+}

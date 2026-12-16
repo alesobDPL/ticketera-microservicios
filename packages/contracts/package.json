@@ -1,0 +1,17 @@
+{
+  "name": "@ticketera/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "jest",
+    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\" --testPathIgnorePatterns=/node_modules/",
+    "lint": "eslint src test",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}

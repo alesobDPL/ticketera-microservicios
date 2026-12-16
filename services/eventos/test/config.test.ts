@@ -1,0 +1,48 @@
+import { readConfig } from '../src/config';
+
+const environment = {
+  DATABASE_URL: 'postgresql://eventos:demo@localhost:5433/eventos_db',
+  SEED_FILE: 'infra/seed/catalog.json',
+};
+
+describe('Configuración de eventos', () => {
+  it('identifica DATABASE_URL cuando falta', () => {
+    expect(() => readConfig({ SEED_FILE: environment.SEED_FILE })).toThrow(
+      'DATABASE_URL',
+    );
+  });
+
+  it('identifica SEED_FILE cuando falta', () => {
+    expect(() =>
+      readConfig({ DATABASE_URL: environment.DATABASE_URL }),
+    ).toThrow('SEED_FILE');
+  });
+
+  it('aplica los valores por defecto', () => {
+    expect(readConfig(environment)).toEqual({
+      ...environment,
+      PORT: 4001,
+      MIGRATE_ON_START: true,
+      SEED_ON_START: true,
+      LOG_LEVEL: 'info',
+    });
+  });
+
+  it('interpreta los interruptores false y el puerto configurado', () => {
+    expect(
+      readConfig({
+        ...environment,
+        PORT: '4500',
+        MIGRATE_ON_START: 'false',
+        SEED_ON_START: 'false',
+        LOG_LEVEL: 'warn',
+      }),
+    ).toEqual({
+      ...environment,
+      PORT: 4500,
+      MIGRATE_ON_START: false,
+      SEED_ON_START: false,
+      LOG_LEVEL: 'warn',
+    });
+  });
+});
