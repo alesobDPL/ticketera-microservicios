@@ -27,7 +27,7 @@ export class UsersRepository {
   findById(id: string) {
     return this.db
       .selectFrom('users')
-      .select(publicColumns)
+      .select([...publicColumns, 'email'])
       .where('id', '=', id)
       .executeTakeFirst();
   }

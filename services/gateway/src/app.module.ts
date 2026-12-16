@@ -24,6 +24,8 @@ import { PostgresIndicator } from './health/postgres.indicator';
 import { RedisIndicator } from './health/redis.indicator';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimiter } from './rate-limit/rate-limiter';
+import { ReservasClient } from './reservations/reservas.client';
+import { ReservationsController } from './reservations/reservations.controller';
 
 @Module({
   controllers: [
@@ -31,9 +33,11 @@ import { RateLimiter } from './rate-limit/rate-limiter';
     HealthController,
     AuthController,
     MeController,
+    ReservationsController,
   ],
   providers: [
     EventosClient,
+    ReservasClient,
     PostgresIndicator,
     RedisIndicator,
     UsersRepository,
