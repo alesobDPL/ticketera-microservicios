@@ -5,11 +5,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 ## Estado actual · actualizado 2026-12-16
 
 - **Fase:** implementación
-- **Funcionalidad activa:** ninguna. F1 · Esqueleto que corre está en `main` (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) · plan: [F1](superpowers/plans/2026-12-15-f1-esqueleto.md)). Próxima: F2 · Invitado demo, plano y retención (pendiente de diseño).
+- **Funcionalidad activa:** F2 · Invitado demo, plano y retención, en diseño (spec vigente: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md), que ya cubre casi todo F2; sin plan todavía). F1 está en `main`.
 - **Lote en curso:** ninguno.
-- **Último avance:** el 2026-12-16, tras la revisión final (sin bloqueantes) y E8 de corrección, `feat/esqueleto` se fusionó a `main` con merge local (`5172ffa`, sin push). `pnpm test:all` quedó en verde sobre `main` fusionada (62 pruebas unitarias, 14 de integración). Se borraron `feat/esqueleto` y las 8 ramas `feat/e1…e8` de los encargos; solo queda `main`.
+- **Último avance:** F1 fusionada a `main` (`5172ffa`), con todas sus ramas limpiadas. Se inició el diseño de F2: un subagente Opus revisa el spec del MVP (que ya cubre casi todo F2) contra los riesgos que dejó abiertos la revisión final de F1 (rate limit tras el rewrite de Next, `lock_timeout` sin fijar, alcance de `services/reservas` para F2 sin `outbox`).
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** diseño de F2 · Invitado demo, plano y retención → subagente Opus, cuando el propietario lo pida.
+- **Siguiente paso:** dictamen del subagente Opus sobre el diseño de F2 → Sonnet lo trae al propietario.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
