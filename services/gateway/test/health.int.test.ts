@@ -17,7 +17,7 @@ describe('health de gateway', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
-    postgres = await new PostgreSqlContainer('postgres:16-alpine')
+    postgres = await new PostgreSqlContainer('postgres:17-alpine')
       .withDatabase('gateway_db')
       .start();
     redis = await new RedisContainer('redis:7-alpine').start();

@@ -1,11 +1,15 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import type { ApiError, EventListResponse } from '@ticketera/contracts';
 import { CorrelationId } from '@ticketera/observability';
+import { PinoLogger } from 'nestjs-pino';
 import { CatalogUnavailableError, EventosClient } from './eventos.client';
 
 @Controller('events')
 export class EventsController {
-  constructor(private readonly eventos: EventosClient) {}
+  constructor(
+    private readonly eventos: EventosClient,
+    private readonly logger: PinoLogger,
+  ) {}
 
   @Get()
   async listEvents(
@@ -19,6 +23,7 @@ export class EventsController {
     } catch (error) {
       if (!(error instanceof CatalogUnavailableError)) throw error;
 
+      this.logger.warn({ reason: error.reason }, error.message);
       const response: ApiError = {
         error: { code: 'catalog_unavailable', message: error.message },
       };

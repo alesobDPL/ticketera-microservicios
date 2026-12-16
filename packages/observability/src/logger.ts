@@ -20,6 +20,11 @@ export function createLoggerParams(options: {
   const pinoHttp: Options = {
     base: { service, instanceId: getInstanceId() },
     level: level ?? process.env.LOG_LEVEL ?? 'info',
+    redact: [
+      'req.headers.cookie',
+      'req.headers.authorization',
+      'res.headers["set-cookie"]',
+    ],
     genReqId(request, response) {
       const id = resolveCorrelationId(
         request.headers[CORRELATION_HEADER],

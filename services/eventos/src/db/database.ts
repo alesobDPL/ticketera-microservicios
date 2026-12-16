@@ -31,7 +31,11 @@ export class CatalogDatabase
   implements OnApplicationShutdown
 {
   constructor(connectionString: string) {
-    const pool = new Pool({ connectionString, connectionTimeoutMillis: 2_000 });
+    const pool = new Pool({
+      connectionString,
+      connectionTimeoutMillis: 2_000,
+      query_timeout: 1000,
+    });
     super({ dialect: new PostgresDialect({ pool }) });
     const logger = new Logger(CatalogDatabase.name);
     pool.on('error', (error) => {

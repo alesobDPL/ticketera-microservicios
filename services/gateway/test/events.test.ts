@@ -13,6 +13,24 @@ import request from 'supertest';
 import { readConfig } from '../src/config';
 import { createApp } from '../src/main';
 
+const mockLogLines: string[] = [];
+jest.mock('@ticketera/observability', () => {
+  const observability = jest.requireActual<
+    typeof import('@ticketera/observability')
+  >('@ticketera/observability');
+  return {
+    ...observability,
+    createLoggerParams(
+      options: Parameters<typeof observability.createLoggerParams>[0],
+    ) {
+      return observability.createLoggerParams({
+        ...options,
+        destination: { write: (line: string) => mockLogLines.push(line) },
+      });
+    },
+  };
+});
+
 const venue = { id: randomUUID(), name: 'Teatro Central', city: 'Santiago' };
 const catalog: CatalogEventList = {
   events: [4, 1, 3, 2].map((day) => ({
@@ -34,6 +52,21 @@ const unavailable = {
 function sendCatalog(response: Parameters<RequestListener>[1]) {
   response.setHeader('Content-Type', 'application/json');
   response.end(JSON.stringify(catalog));
+}
+
+function expectCatalogWarning(reason: string, correlationId: unknown) {
+  expect(isCorrelationId(correlationId)).toBe(true);
+  const warnings = mockLogLines
+    .map((line) => JSON.parse(line) as { level: string })
+    .filter((log) => log.level === 'warn');
+  expect(warnings).toEqual([
+    expect.objectContaining({
+      correlationId,
+      reason,
+      msg: unavailable.error.message,
+    }),
+  ]);
+  expect(warnings[0]).not.toHaveProperty('err');
 }
 
 describe('GET /events', () => {
@@ -64,12 +97,16 @@ describe('GET /events', () => {
         REDIS_URL: 'redis://127.0.0.1:6379',
         EVENTOS_URL: `http://127.0.0.1:${port}`,
         EVENTOS_TIMEOUT_MS: timeoutMs,
-        LOG_LEVEL: 'silent',
+        LOG_LEVEL: 'warn',
       }),
     );
     await app.init();
     return request(app.getHttpServer());
   }
+
+  beforeEach(() => {
+    mockLogLines.length = 0;
+  });
 
   afterEach(async () => {
     await app?.close();
@@ -126,37 +163,56 @@ describe('GET /events', () => {
     );
   });
 
-  it('responde 503 si eventos devuelve 500', async () => {
+  it('registra http_500 y responde 503 si eventos devuelve 500', async () => {
     const gateway = await startGateway((_request, response) => {
       response.writeHead(500).end();
     });
-    await gateway.get('/events').expect(503, unavailable);
+    const response = await gateway.get('/events').expect(503, unavailable);
+    expectCatalogWarning('http_500', response.get(CORRELATION_HEADER));
   });
 
-  it('responde 503 en menos de un segundo si eventos nunca responde', async () => {
+  it('registra timeout y responde 503 en menos de un segundo si eventos nunca responde', async () => {
     const gateway = await startGateway(() => {}, '200');
     const startedAt = performance.now();
 
-    await gateway
+    const response = await gateway
       .get('/events')
       .timeout({ deadline: 1000 })
       .expect(503, unavailable);
     expect(performance.now() - startedAt).toBeLessThan(1000);
+    expectCatalogWarning('timeout', response.get(CORRELATION_HEADER));
   });
 
-  it('responde 503 si el catálogo no cumple el contrato', async () => {
+  it('registra timeout si eventos envía las cabeceras y deja el cuerpo incompleto', async () => {
     const gateway = await startGateway((_request, response) => {
       response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ events: [{ id: 'x' }] }));
-    });
-    await gateway.get('/events').expect(503, unavailable);
+      response.write('{');
+    }, '200');
+    const response = await gateway
+      .get('/events')
+      .timeout({ deadline: 1000 })
+      .expect(503, unavailable);
+    expectCatalogWarning('timeout', response.get(CORRELATION_HEADER));
   });
 
-  it('responde 503 si la conexión con eventos es rechazada', async () => {
+  it.each([JSON.stringify({ events: [{ id: 'x' }] }), '{'])(
+    'registra contract y responde 503 si el cuerpo %s no cumple el contrato',
+    async (body) => {
+      const gateway = await startGateway((_request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(body);
+      });
+      const response = await gateway.get('/events').expect(503, unavailable);
+      expectCatalogWarning('contract', response.get(CORRELATION_HEADER));
+    },
+  );
+
+  it('registra network y responde 503 si la conexión con eventos es rechazada', async () => {
     const gateway = await startGateway((_request, response) =>
       sendCatalog(response),
     );
     await stopUpstream();
-    await gateway.get('/events').expect(503, unavailable);
+    const response = await gateway.get('/events').expect(503, unavailable);
+    expectCatalogWarning('network', response.get(CORRELATION_HEADER));
   });
 });
