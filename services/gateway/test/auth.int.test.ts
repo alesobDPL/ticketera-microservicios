@@ -57,6 +57,7 @@ describe('sesión de gateway', () => {
       DATABASE_URL: postgres.getConnectionUri(),
       REDIS_URL: redis.getConnectionUrl(),
       EVENTOS_URL: 'http://127.0.0.1:1',
+      RESERVAS_URL: 'http://localhost:4002',
       JWT_SECRET: secret,
       FIXED_LOGIN_ENABLED: String(fixedLogin),
       FIXED_USER_1_PASSWORD: credentials.password,

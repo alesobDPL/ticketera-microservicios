@@ -4,6 +4,7 @@ describe('configuración de gateway', () => {
   const env = {
     DATABASE_URL: 'postgres://gateway:demo@localhost:5432/gateway_db',
     REDIS_URL: 'redis://localhost:6379',
+    RESERVAS_URL: 'http://localhost:4002',
     JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
   };
 
@@ -19,6 +20,7 @@ describe('configuración de gateway', () => {
       EVENTOS_URL: 'http://localhost:4001',
       PORT: 4000,
       EVENTOS_TIMEOUT_MS: 2000,
+      RESERVAS_TIMEOUT_MS: 3000,
       LOG_LEVEL: 'info',
       COOKIE_SECURE: false,
       FIXED_LOGIN_ENABLED: false,

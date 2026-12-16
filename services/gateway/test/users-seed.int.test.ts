@@ -34,6 +34,7 @@ describe('seed de usuarios de gateway', () => {
       DATABASE_URL: postgres!.getConnectionUri(),
       REDIS_URL: 'redis://127.0.0.1:6379',
       EVENTOS_URL: 'http://127.0.0.1:1',
+      RESERVAS_URL: 'http://localhost:4002',
       JWT_SECRET: 'clave-exclusiva-de-pruebas-de-semilla',
       FIXED_LOGIN_ENABLED: 'true',
       FIXED_USER_1_PASSWORD: 'prueba-ana',
