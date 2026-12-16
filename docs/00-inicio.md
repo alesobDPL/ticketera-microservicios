@@ -5,11 +5,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 ## Estado actual · actualizado 2026-12-16
 
 - **Fase:** implementación
-- **Funcionalidad activa:** F2 · Invitado demo, plano y retención, en diseño (spec vigente: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md), que ya cubre casi todo F2; sin plan todavía). F1 está en `main`.
+- **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama de la funcionalidad: todavía no creada. F1 está en `main`.
 - **Lote en curso:** ninguno.
-- **Último avance:** diseño de F2 aprobado el 2026-12-16 (`1e6524b`): rate limit por `userId` o IP (según `TRUST_PROXY`), timeouts de PostgreSQL (`lock_timeout` 1 s, `statement_timeout` 2 s en `reservas`), alcance de `services/reservas` en F2 (sin `outbox` ni RabbitMQ, que llegan en F3), `gateway` pasa a `reservas` la copia del catálogo, y F2 llena los chips de disponibilidad.
+- **Último avance:** el plan de F2 quedó aprobado el 2026-12-16 (`6b2cbd4`), en bloque, con sus 5 preguntas resueltas según la recomendación del subagente: `GET /reservations/{id}` mínimo entra en F2; usuarios fijos "Ana Demo"/"Bruno Demo"; `web` lee `FIXED_LOGIN_ENABLED` del entorno de Next; un asiento que el sondeo muestra ocupado se quita de la selección; el barrido sigue sin lock si Redis está caído.
 - **Bloqueos:** ninguno. Nota: un worktree creado por el sandbox de una cuenta de Codex no lo puede escribir el sandbox de otra. Al cambiar de cuenta, hay que recrear el worktree desde su rama.
-- **Siguiente paso:** escribir el plan de F2 (`superpowers:writing-plans`) → subagente Opus. El propietario lo aprueba.
+- **Siguiente paso:** crear la rama `feat/f2-invitado-retencion` desde `main`, commitear ahí el spec y el plan, y redactar y lanzar el encargo del lote 0 (tarea 1: contratos, dependencias y esqueleto de `reservas`) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
