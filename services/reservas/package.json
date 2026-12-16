@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.build.json",
     "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
     "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
-    "lint": "eslint src test",
+    "lint": "eslint src test --no-error-on-unmatched-pattern",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

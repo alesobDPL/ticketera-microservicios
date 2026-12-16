@@ -17,6 +17,9 @@
     "smoke:f2": "node scripts/smoke-f2.mjs",
     "load:hold": "node scripts/load-hold.mjs"
   },
+  "pnpm": {
+    "onlyBuiltDependencies": ["argon2"]
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/jest": "^30.0.0",
