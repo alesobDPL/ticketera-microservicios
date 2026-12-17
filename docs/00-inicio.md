@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** lote 4 (tareas 10-12) integrado (E18, E19, E20); falta lote 5 (tarea 13, E2E de reservación).
-- **Último avance:** E18, E19 y E20 integrados en `feat/f2-invitado-retencion` (punta `f0177ce`); pruebas del conjunto (`pnpm test:all`) OK.
+- **Lote en curso:** lote 5 (tarea 13, E21) integrado. Los 6 lotes del plan de F2 están integrados en `feat/f2-invitado-retencion`.
+- **Último avance:** E21 integrado en `feat/f2-invitado-retencion` (punta `f0a3015`); pruebas del conjunto (`pnpm test:all`) OK.
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** redactar el encargo del lote 5 (T13, `apps/web/e2e/reservation.e2e.ts`) → Sonnet.
+- **Siguiente paso:** revisión final de la rama (subagente Opus) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -34,6 +34,7 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E18 · `web`, pantalla Evento/plano (F2 lote 4) | 4 | integrado | — |
 | E19 · `reservas` en compose + `smoke:f2` (F2 lote 4) | 4 | integrado | — |
 | E20 · k6, retención/invariante (F2 lote 4) | 4 | integrado | — |
+| E21 · `web`, E2E de reservación (F2 lote 5) | 5 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
