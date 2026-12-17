@@ -1,0 +1,29 @@
+{
+  "name": "@ticketera/messaging",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
+    "lint": "eslint src test --no-error-on-unmatched-pattern",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@ticketera/contracts": "workspace:*",
+    "amqp-connection-manager": "^5.0.1",
+    "amqplib": "^2.4.4",
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/rabbitmq": "^12.2.2",
+    "@types/amqplib": "^2.2.1",
+    "@types/pg": "^8.23.1",
+    "testcontainers": "^12.2.2"
+  }
+}
