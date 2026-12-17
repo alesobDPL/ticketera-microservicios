@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** lote 3 (tareas 8-9) integrado (E16, E17); sigue lote 4 (tareas 10-12), por redactar.
-- **Último avance:** E16 (`reservas`, barrido de vencidas) y E17 (`web`, componentes del plano) auditados, aceptados por el propietario e integrados en `feat/f2-invitado-retencion` con `integrar-lote.ps1`, punta `96784f198d`. `pnpm test:all` del conjunto en verde (infra 4/4, reservas 8 suites/35 pruebas, gateway 7 suites/34 pruebas).
+- **Lote en curso:** lote 3 (tareas 8-9) integrado (E16, E17); lote 4 (tareas 10-12) con sus 3 encargos redactados y `listo`.
+- **Último avance:** E18 (`web`, pantalla Evento/plano), E19 (`reservas` en compose + `smoke:f2`) y E20 (k6, retención/invariante) redactados y marcados `listo`; lecturas verificadas en la punta de `feat/f2-invitado-retencion`.
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** redactar los encargos del lote 4 (T10 `web` detalle de evento, T11 compose/smoke-f2, T12 k6/load-hold) → Sonnet.
+- **Siguiente paso:** lanzar E18/E19/E20 a Codex → propietario (autorizar) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
