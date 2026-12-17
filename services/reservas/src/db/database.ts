@@ -1,13 +1,16 @@
 import { Logger, type OnApplicationShutdown } from '@nestjs/common';
 import type {
+  PaymentRejectionReason,
   ReservationStatus,
+  ReservationStatusReason,
   SeatStatus,
   UserType,
 } from '@ticketera/contracts';
+import type { MessagingDatabase } from '@ticketera/messaging';
 import { Kysely, PostgresDialect, type Generated } from 'kysely';
 import { Pool } from 'pg';
 
-export interface Database {
+export interface Database extends MessagingDatabase {
   event_seats: {
     event_id: string;
     seat_id: string;
@@ -30,6 +33,11 @@ export interface Database {
     total_clp: number;
     correlation_id: string;
     created_at: Generated<Date>;
+    idempotency_key: string | null;
+    confirmed_at: Date | null;
+    status_reason: ReservationStatusReason | null;
+    payment_rejection_reason: PaymentRejectionReason | null;
+    refund_status: 'requested' | 'done' | null;
   };
   reservation_seats: {
     reservation_id: string;
