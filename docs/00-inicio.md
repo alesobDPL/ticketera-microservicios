@@ -2,14 +2,14 @@
 
 Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL, Redis, Next.js) para mostrar y explicar patrones de sistemas distribuidos con un caso real y medido
 
-## Estado actual · actualizado 2026-12-16
+## Estado actual · actualizado 2026-12-17
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** lote 1 (tareas 2-4) integrado; lote 2 (tareas 5-7) por redactar.
-- **Último avance:** lote 1 integrado en `feat/f2-invitado-retencion` (E10 eventos, E11 reservas, E12 gateway). E12 necesitó 3 rondas: H2 (ESM de kysely con `ts-jest` + `TS1479` por el override a `NodeNext` que faltaba en su `tsconfig.json`) se corrigió copiando el patrón de `reservas`/`eventos`; verificado de forma independiente con Docker real (test, test:int con Testcontainers, build, typecheck, `docker build` y carga de `argon2`). Pruebas del conjunto: OK.
+- **Lote en curso:** lote 2 (tareas 5-7) integrado; lote 3 (tareas 8-9) por redactar.
+- **Último avance:** lote 2 integrado en `feat/f2-invitado-retencion` (`b35591c`): E13 `reservas` (plano/conteos/retener/retomar/soltar), E14 `gateway` (detalle/plano/chips/proxy de reservas, 2 rondas por H1) y E15 `web` (sesión/login/`TopBar`). H2 de E14 (503 en `isolation.int.test.ts` por faltar las rutas de E13 en su worktree aislado) se reverificó al integrar: resuelto, `pnpm test:all` OK. Revisión visual del lote (`pnpm --filter @ticketera/web test:visual`, obligatoria por tocar `web` vía E15): 16/16 OK, sin regresiones.
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** redactar y lanzar los encargos del lote 2 (tarea 5: `reservas` plano/conteos/retener/retomar/soltar; tarea 6: `gateway` detalle/plano/chips/reservas; tarea 7: `web` sesión/login/`TopBar`) → Sonnet.
+- **Siguiente paso:** redactar y lanzar los encargos del lote 3 (tarea 8: `reservas` barrido de vencidas; tarea 9: `gateway`/`web` componentes del plano) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -26,6 +26,9 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E10 · `eventos`, detalle y timeouts (F2 lote 1) | 1 | integrado | — |
 | E11 · `reservas`, esquema base y seed (F2 lote 1) | 1 | integrado | — |
 | E12 · `gateway`, usuarios, sesión y rate limit (F2 lote 1) | 1 | integrado | — |
+| E13 · `reservas`, plano/conteos/retener/retomar/soltar (F2 lote 2) | 2 | integrado | — |
+| E14 · `gateway`, detalle/plano/chips/proxy de reservas (F2 lote 2) | 2 | integrado | — |
+| E15 · `web`, sesión/login/`TopBar` (F2 lote 2) | 2 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
