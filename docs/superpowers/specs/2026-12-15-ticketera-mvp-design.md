@@ -1,4 +1,4 @@
-# Ticketera con microservicios · diseño del MVP
+﻿# Ticketera con microservicios · diseño del MVP
 
 [Volver al inicio](../../00-inicio.md) · [Hoja de ruta](../../hoja-de-ruta.md)
 
@@ -14,7 +14,7 @@ Un cambio posterior entra como Propuesto hasta que el propietario lo apruebe.
 
 **Ampliaciones para F2 (Aprobado 2026-12-16).** Precisan lo que F2 necesita para planificarse, sin cambiar lo aprobado el 2026-12-15. Están en los bloques marcados "Ampliación F2" de las secciones [6.1](#61-parámetros), [7.1](#71-pasos), [8](#8-datos-por-servicio), [9](#9-seguridad), [11.4](#114-pantallas-clave-y-estados) y [12](#12-pruebas). El propietario confirmó, dentro de esas ampliaciones: que `gateway` pasa a `reservas` el nombre, la fecha y el precio leídos de `eventos` (sección 7.1, "Retener"), en vez de que `reservas` siembre su propia copia; y que F2 llena los chips de disponibilidad de la página de inicio (sección 8), que en F1 iban en `null`.
 
-**Ampliaciones para F3 (Propuesto 2026-12-17).** Precisan lo que F3 (saga básica de pago) necesita para planificarse, sin cambiar lo aprobado el 2026-12-15 ni la tabla 7.2. Están en los bloques marcados "Ampliación F3" de las secciones [5.3](#53-comunicación), [5.5](#55-api-pública-en-gateway), [6.1](#61-parámetros), [7.1](#71-pasos), [7.2](#72-estados-de-una-reserva), [8](#8-datos-por-servicio), [9](#9-seguridad), [10](#10-observabilidad-y-medición), [11.3](#113-componentes), [11.4](#114-pantallas-clave-y-estados) y [12](#12-pruebas). Incluyen la corrección del CHECK `event_seats_reservation_check` (hallazgo I2 de la revisión final de F2), que pasa de F4 a F3 porque la primera reserva `CONFIRMED` con asientos `sold` nace en F3. Las decisiones que necesitan al propietario están en el bloque [F3: preguntas abiertas](#f3-preguntas-abiertas), al final de la sección 16.
+**Ampliaciones para F3 (Aprobado 2026-12-17).** Precisan lo que F3 (saga básica de pago) necesita para planificarse, sin cambiar lo aprobado el 2026-12-15 ni la tabla 7.2. Están en los bloques marcados "Ampliación F3" de las secciones [5.3](#53-comunicación), [5.5](#55-api-pública-en-gateway), [6.1](#61-parámetros), [7.1](#71-pasos), [7.2](#72-estados-de-una-reserva), [8](#8-datos-por-servicio), [9](#9-seguridad), [10](#10-observabilidad-y-medición), [11.3](#113-componentes), [11.4](#114-pantallas-clave-y-estados) y [12](#12-pruebas). Incluyen la corrección del CHECK `event_seats_reservation_check` (hallazgo I2 de la revisión final de F2), que pasa de F4 a F3 porque la primera reserva `CONFIRMED` con asientos `sold` nace en F3. El propietario aprobó las 7 decisiones del bloque [F3: decisiones del propietario](#f3-decisiones-del-propietario), al final de la sección 16, tal como las recomendó el subagente.
 
 ## 1. Intención
 
@@ -157,7 +157,7 @@ flowchart LR
 - **Aprobado 2026-12-15:** `packages/contracts` define los tipos y esquemas de validación de los mensajes y de la API pública, y cada consumidor valida lo que recibe. `packages/messaging` implementa una vez el sobre, el outbox, el consumidor idempotente y el emisor de trazas.
 - **Aprobado 2026-12-15:** el exchange `demo.traces` está separado del dominio. Las trazas se publican sin esperar confirmación y fuera del outbox, así que si la consola falla, la compra sigue.
 
-**Ampliación F3 (Propuesto 2026-12-17): `packages/messaging` y topología.** F3 construye el paquete y lo usan `reservas` y `pagos`. `entradas-avisos` lo usa desde F5 y el emisor de trazas llega con F6.
+**Ampliación F3 (Aprobado 2026-12-17): `packages/messaging` y topología.** F3 construye el paquete y lo usan `reservas` y `pagos`. `entradas-avisos` lo usa desde F5 y el emisor de trazas llega con F6.
 
 - **Sobre.** El de `packages/contracts` (`envelopeSchema`), con `payload`. El `correlationId` de toda la saga es el de la reserva (el que se guardó al retener), no el del pedido de pago; así la retención, el pago y lo que inicie el barrido comparten un id. `causationId`: el `messageId` del mensaje que causó este; `payments.charge` usa el `correlationId`, como dice el comentario de `envelope.ts`. Los headers AMQP repiten `x-correlation-id`, `message-id` y `type`.
 - **Outbox.**
@@ -219,7 +219,7 @@ flowchart LR
 | `POST /demo/reservations/{id}/expire` | Vencer ya la propia reserva |
 | `GET /demo/stream` | SSE de la consola |
 
-**Ampliación F3 (Propuesto 2026-12-17): rutas que construye F3.**
+**Ampliación F3 (Aprobado 2026-12-17): rutas que construye F3.**
 
 | Ruta | Respuestas |
 | --- | --- |
@@ -294,7 +294,7 @@ flowchart LR
 | Rate limit: lecturas (`GET /events…`, `/me`, `/reservations/active`) | 300 por minuto, por usuario si hay sesión y si no por IP | `gateway` |
 | Perfil de carga (k6) | Todos los límites se suben por variable de entorno, y el informe lo dice (ya aprobado en la sección 10) | `gateway` |
 
-**Ampliación F3 (Propuesto 2026-12-17).** Parámetros nuevos o que F3 empieza a usar, por variables de entorno:
+**Ampliación F3 (Aprobado 2026-12-17).** Parámetros nuevos o que F3 empieza a usar, por variables de entorno:
 
 | Parámetro | Valor | Dónde |
 | --- | --- | --- |
@@ -385,7 +385,7 @@ flowchart LR
   - En F2 solo hace la transición `HELD → EXPIRED`. Las demás del barrido llegan con F3 y F6.
 - **Sin mensajería en F2.** `reservas` no publica `reservation.cancelled` ni `reservation.expired`, ni trazas a `demo.traces`: empiezan cuando exista el outbox (F3) y la consola (F6).
 
-**Ampliación F3 (Propuesto 2026-12-17): pagar, cobrar, resultado y barrido.**
+**Ampliación F3 (Aprobado 2026-12-17): pagar, cobrar, resultado y barrido.**
 
 - **Alcance de F3 frente a F4.** F3 construye el camino feliz y el rechazo definitivo con **un intento por entrega**. Timeout con reintentos y backoff, circuit breaker, anulación cuando el resultado es incierto, la prueba de retoma de cobros en `PENDING`, el reembolso por pago tardío y el modo `slow` quedan en F4, como dice la hoja de ruta.
 - **Pagar** (`reservas`). Lo de la sección 7.1, paso 3, con las reglas de la clave de la sección 5.5. Orden de bloqueo: la reserva con `FOR UPDATE`; no toca asientos (siguen `held`). En la misma transacción escribe `payments.charge` con `reservationId`, `userId`, `amount` (= `total_clp` guardado, nunca del cliente) y `demoFault`.
@@ -395,7 +395,7 @@ flowchart LR
   3. **Fuera de transacción:** `POST` a la pasarela con `Idempotency-Key = chargeId`, el monto y la cabecera de falla, con timeout de 2 s. Clasifica la respuesta:
      - 2xx: aprobado.
      - 4xx o 5xx (incluido el 503 de `fail`) o conexión rechazada antes de enviar: **rechazo definitivo**, `gateway_error`. Seguro, porque la pasarela no cobró.
-     - Timeout, conexión cortada después de enviar o respuesta ilegible: **resultado incierto**. En F3 el cobro sigue en `PENDING`, suma `attempts`, guarda `last_error`, y el mensaje vuelve a la cola (`nack` con reencolado). La siguiente entrega llama otra vez con la **misma clave**, así que la pasarela no cobra dos veces. Al agotar las 5 entregas va a la DLQ, el cobro queda en `PENDING` y la reserva vence con el plazo de pago. F4 reemplaza este camino por reintentos con backoff y anulación (ver riesgo en [F3: preguntas abiertas](#f3-preguntas-abiertas)).
+     - Timeout, conexión cortada después de enviar o respuesta ilegible: **resultado incierto**. En F3 el cobro sigue en `PENDING`, suma `attempts`, guarda `last_error`, y el mensaje vuelve a la cola (`nack` con reencolado). La siguiente entrega llama otra vez con la **misma clave**, así que la pasarela no cobra dos veces. Al agotar las 5 entregas va a la DLQ, el cobro queda en `PENDING` y la reserva vence con el plazo de pago. F4 reemplaza este camino por reintentos con backoff y anulación (ver riesgo en [F3: decisiones del propietario](#f3-decisiones-del-propietario)).
   4. **Transacción 2:** pasa el cobro a `APPROVED` (con el id del proveedor) o `REJECTED` (con el motivo), escribe `payment.approved` o `payment.rejected` en el outbox e inserta en `processed_messages`. Commit y ack.
 - **Resultado** (`reservas`, consumidor idempotente). Bloquea la reserva y después sus asientos con `ORDER BY seat_id`:
   - `payment.approved` con la reserva en `PAYMENT_PENDING`: pasa a `CONFIRMED`, `confirmedAt = now()`, `statusReason = confirmed`; sus asientos pasan de `held` a `sold` **conservando `reservation_id`**; escribe `reservation.confirmed` con los campos de la sección 5.4. Borra la caché del evento después del commit.
@@ -432,7 +432,7 @@ flowchart LR
 
 En `pagos`, la tabla de reembolsos tiene una clave única por cobro: nunca hay dos reembolsos del mismo cobro.
 
-**Ampliación F3 (Propuesto 2026-12-17).** La tabla no cambia. F3 implementa estas filas: `HELD → PAYMENT_PENDING`, `PAYMENT_PENDING → CONFIRMED`, `PAYMENT_PENDING → CANCELLED`, `PAYMENT_PENDING → EXPIRED` y "cualquier otra combinación". Las de F2 ya existen. `EXPIRED` + `payment.approved` y `EXPIRED` + `payment.refunded` son de F4 (en F3 la primera solo se registra, sección 7.1); `CONFIRMED → DEMO_EXPIRED` es de F6. "Asientos `sold`" significa `status = 'sold'` **con** `reservation_id` de la reserva confirmada; "asientos libres", `available` sin reserva (sección 8, ampliación F3).
+**Ampliación F3 (Aprobado 2026-12-17).** La tabla no cambia. F3 implementa estas filas: `HELD → PAYMENT_PENDING`, `PAYMENT_PENDING → CONFIRMED`, `PAYMENT_PENDING → CANCELLED`, `PAYMENT_PENDING → EXPIRED` y "cualquier otra combinación". Las de F2 ya existen. `EXPIRED` + `payment.approved` y `EXPIRED` + `payment.refunded` son de F4 (en F3 la primera solo se registra, sección 7.1); `CONFIRMED → DEMO_EXPIRED` es de F6. "Asientos `sold`" significa `status = 'sold'` **con** `reservation_id` de la reserva confirmada; "asientos libres", `available` sin reserva (sección 8, ampliación F3).
 
 ## 8. Datos por servicio
 
@@ -467,7 +467,7 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Seed de `reservas`:** lee el mismo `infra/seed/catalog.json` y crea las filas de `event_seats` con `venueSeats`. Solo inserta lo que falta: nunca cambia el estado de un asiento existente ni borra, así que reiniciar el servicio no libera retenciones. Jazz entra con todos sus asientos en `sold`. Borrar y volver a sembrar queda para el reinicio nocturno (F9).
 - **Chips de disponibilidad:** F2 los llena (en F1 iban en `null`). `reservas` da los conteos por evento, con la misma caché de 1 s. Si `reservas` no responde, `gateway` devuelve `null` y la lista de eventos sigue funcionando.
 
-**Ampliación F3 (Propuesto 2026-12-17): lo que se construye en F3.**
+**Ampliación F3 (Aprobado 2026-12-17): lo que se construye en F3.**
 
 - **`reservas`, migración `0002`:**
   - `reservations` suma `idempotency_key` (texto, nulo), `confirmed_at` (nulo), `status_reason` (nulo, con CHECK de los valores de la sección 5.5), `payment_rejection_reason` (nulo, CHECK `gateway_error`, `timeout`, `circuit_open`) y `refund_status` (nulo, CHECK `requested`, `done`; se crea ahora como pedía la ampliación F2 y se usa desde F4).
@@ -538,7 +538,7 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Cabeceras internas.** `gateway` arma cada pedido a los servicios: no reenvía cabeceras del cliente. Solo agrega el `x-correlation-id` propio y la cabecera interna con el id del usuario.
 - **Logs.** El sondeo exitoso (`GET /events/{id}/seats` y `GET /reservations/active`) se registra en `debug`, para no escribir una línea cada 2 s por usuario. Los errores y los 429 se registran en `warn`.
 
-**Ampliación F3 (Propuesto 2026-12-17).**
+**Ampliación F3 (Aprobado 2026-12-17).**
 
 - **Dueño en el pago.** `pay` y `GET /reservations/{id}` buscan por id **y** `userId`; la reserva de otro responde 404, igual que en F2. La comprobación de dueño la hace `reservas`, no solo `gateway`.
 - **El monto nunca viene del cliente.** `payments.charge.amount` sale del total guardado en la reserva; la pasarela recibe el monto de `pagos`.
@@ -577,7 +577,7 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
   - **Dónde se mide:** en local. Si después se mide en OVH, se publican ambas mediciones, cada una con su hardware.
   - **README:** publica solo lo medido, con fecha y hardware.
 
-**Ampliación F3 (Propuesto 2026-12-17).**
+**Ampliación F3 (Aprobado 2026-12-17).**
 
 - `/health/ready` de `reservas` suma RabbitMQ; el de `pagos` revisa su base y RabbitMQ; el de `pasarela-simulada` solo responde vivo. Con RabbitMQ caído, `reservas` sigue reteniendo y aceptando pagos (el outbox los guarda); solo su `ready` lo informa.
 - Logs con `correlationId` en cada paso de la saga: pago aceptado, mensaje publicado por el relé, cobro iniciado, respuesta de la pasarela, resultado aplicado. El duplicado ignorado se registra en `info` con su `messageId`.
@@ -640,7 +640,7 @@ Son los valores de la dirección elegida. En el código van como variables CSS s
 | `Toast` / `InlineError` | Error junto a lo que falló, con opción de reintentar |
 | `Skeleton` | Estado de carga de las tarjetas y del plano |
 
-**Ampliación F3 (Propuesto 2026-12-17): componentes de pago.** Sin tokens primitivos ni semánticos nuevos: todo sale de la tabla 11.2. Los componentes usan variables de componente que apuntan a las semánticas, para no repetir hex.
+**Ampliación F3 (Aprobado 2026-12-17): componentes de pago.** Sin tokens primitivos ni semánticos nuevos: todo sale de la tabla 11.2. Los componentes usan variables de componente que apuntan a las semánticas, para no repetir hex.
 
 | Variable de componente | Apunta a | Uso |
 | --- | --- | --- |
@@ -692,7 +692,7 @@ Son los valores de la dirección elegida. En el código van como variables CSS s
 - **`TopBar`:** sin sesión, "Entrar". Con sesión, el nombre (el del invitado es al azar) y "Salir".
 - **Login:** la pantalla de la tabla, con "Entrar como demo" y, solo si el login fijo está encendido, el formulario.
 
-**Ampliación F3 (Propuesto 2026-12-17): "Pagar" en el plano y pantalla "Pago".** Sin tokens nuevos (sección 11.3, ampliación F3).
+**Ampliación F3 (Aprobado 2026-12-17): "Pagar" en el plano y pantalla "Pago".** Sin tokens nuevos (sección 11.3, ampliación F3).
 
 - **Estados nuevos de "Evento (plano)":**
 
@@ -773,7 +773,7 @@ Esto guía las capturas de Playwright y la revisión visual.
 - **End-to-end (Playwright):** dos sesiones; una retiene y la otra ve el asiento ocupado en 3 s o menos y recibe 409 si lo intenta; al soltar, la otra lo ve libre. Capturas de los estados nuevos del plano en 375 y 1440 px.
 - **k6:** el script del escenario de retención en `load/k6/`, con los usuarios de carga, más la consulta de invariante de la sección 10. En F2 basta con que corra en local y la invariante se cumpla; el informe con cifras es de F7.
 
-**Ampliación F3 (Propuesto 2026-12-17): pruebas que exige F3.** Cada criterio "Terminada cuando" de la fila F3 tiene al menos una.
+**Ampliación F3 (Aprobado 2026-12-17): pruebas que exige F3.** Cada criterio "Terminada cuando" de la fila F3 tiene al menos una.
 
 - **Unitarias:** reglas de la clave (tabla de la sección 5.5); transiciones de F3 de la tabla 7.2, incluidas las que no cambian nada; clasificación de la respuesta de la pasarela (aprobado, rechazo definitivo, incierto).
 - **Integración, `packages/messaging` (PostgreSQL y RabbitMQ con Testcontainers):**
@@ -887,14 +887,14 @@ Las propuso Claude y quedaron **Aprobadas** el 2026-12-15.
 3. **Ver el correo en público, donde Mailpit no se expone.** **Aprobado 2026-12-15:** la confirmación muestra una vista previa del correo enviado, armada con lo que guarda `entradas-avisos`. Mailpit queda solo para local.
 4. **Validar el QR.** **Aprobado 2026-12-15:** el QR va firmado (HMAC), y la entrada tiene un botón "Probar validación" que llama a `POST /tickets/{id}/verify`: primero responde "válida" y, a la segunda, "ya usada". Se descartó un QR sin firma y sin validación.
 
-### F3: preguntas abiertas
+### F3: decisiones del propietario
 
-**Propuesto 2026-12-17.** Cada una lleva la recomendación ya escrita en las ampliaciones F3; si el propietario elige otra cosa, se ajusta el bloque correspondiente.
+**Aprobado 2026-12-17** por el propietario, tal como las recomendó el subagente.
 
-1. **CHECK de `event_seats` en F3, no en F4.** La revisión final de F2 ubicó I2 en F4, pero la primera reserva `CONFIRMED` con asientos `sold` nace en F3 (tabla 7.2 y "caminos aprobado y rechazado"). Sin el cambio, la transición a `CONFIRMED` viola el CHECK y F3 no puede cumplir "una compra aprobada deja los asientos vendidos". **Recomendación:** corregirlo en la migración `0002` de F3 (sección 8) y mover la nota de la hoja de ruta de F4 a F3.
-2. **Resultado incierto en F3.** Sin reintentos ni anulación (F4), un timeout deja el cobro en `PENDING`, reencola con la misma clave hasta 5 entregas y luego va a la DLQ; la reserva vence a los 2 min. Si la pasarela sí cobró, en F3 no se anula ni se reembolsa. En F3 no hay modo `slow`, así que solo pasa con la pasarela caída a mitad de respuesta. **Recomendación:** aceptarlo como brecha temporal que cierra F4, sin adelantar la anulación.
-3. **Pago tardío en F3.** `payment.approved` sobre una reserva `EXPIRED` solo se registra con `error`; el reembolso llega en F4. **Recomendación:** aceptarlo (mismo motivo que la 2).
-4. **Cómo probar el rechazo sin los botones de F6.** `gateway` ya lee el modo de falla de Redis y la pasarela implementa `fail` en F3; las pruebas escriben la clave en Redis. **Recomendación:** sí; `POST /demo/faults` y el botón siguen en F6.
-5. **Pantalla de pago en su propia ruta** (`/reservations/[id]`) en vez de dentro del plano, para que una recarga retome el sondeo. **Recomendación:** sí.
-6. **`GET /reservations/active` devuelve también `PAYMENT_PENDING`** (cambio de contrato de F2), para que el plano no ofrezca retener mientras hay un pago en curso. **Recomendación:** sí.
-7. **`reservas` empieza a publicar `reservation.confirmed`, `reservation.cancelled` y `reservation.expired` en F3**, aunque nadie los consuma hasta F5 y F6. **Recomendación:** sí; es lo que la ampliación F2 anunció ("empiezan cuando exista el outbox").
+1. **CHECK de `event_seats` en F3, no en F4.** La revisión final de F2 ubicó I2 en F4, pero la primera reserva `CONFIRMED` con asientos `sold` nace en F3 (tabla 7.2 y "caminos aprobado y rechazado"). Sin el cambio, la transición a `CONFIRMED` viola el CHECK y F3 no puede cumplir "una compra aprobada deja los asientos vendidos". **Decisión:** se corrige en la migración `0002` de F3 (sección 8); la nota de la hoja de ruta se mueve de F4 a F3.
+2. **Resultado incierto en F3.** Sin reintentos ni anulación (F4), un timeout deja el cobro en `PENDING`, reencola con la misma clave hasta 5 entregas y luego va a la DLQ; la reserva vence a los 2 min. Si la pasarela sí cobró, en F3 no se anula ni se reembolsa. En F3 no hay modo `slow`, así que solo pasa con la pasarela caída a mitad de respuesta. **Decisión:** se acepta como brecha temporal que cierra F4, sin adelantar la anulación.
+3. **Pago tardío en F3.** `payment.approved` sobre una reserva `EXPIRED` solo se registra con `error`; el reembolso llega en F4. **Decisión:** se acepta (mismo motivo que la 2).
+4. **Cómo probar el rechazo sin los botones de F6.** `gateway` ya lee el modo de falla de Redis y la pasarela implementa `fail` en F3; las pruebas escriben la clave en Redis. **Decisión:** sí; `POST /demo/faults` y el botón siguen en F6.
+5. **Pantalla de pago en su propia ruta** (`/reservations/[id]`) en vez de dentro del plano, para que una recarga retome el sondeo. **Decisión:** sí.
+6. **`GET /reservations/active` devuelve también `PAYMENT_PENDING`** (cambio de contrato de F2), para que el plano no ofrezca retener mientras hay un pago en curso. **Decisión:** sí.
+7. **`reservas` empieza a publicar `reservation.confirmed`, `reservation.cancelled` y `reservation.expired` en F3**, aunque nadie los consuma hasta F5 y F6. **Decisión:** sí; es lo que la ampliación F2 anunció ("empiezan cuando exista el outbox").
