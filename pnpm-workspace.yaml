@@ -7,6 +7,7 @@ packages:
 allowBuilds:
   '@nestjs/core': false
   '@parcel/watcher': false
+  argon2: true
   cpu-features: false
   protobufjs: false
   sharp: false

@@ -34,7 +34,8 @@ export class CatalogDatabase
     const pool = new Pool({
       connectionString,
       connectionTimeoutMillis: 2_000,
-      query_timeout: 1000,
+      options: '-c statement_timeout=1000',
+      query_timeout: 1500,
     });
     super({ dialect: new PostgresDialect({ pool }) });
     const logger = new Logger(CatalogDatabase.name);

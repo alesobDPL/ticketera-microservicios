@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import {
+  HOLD_MINUTES,
+  type InternalCreateHoldRequest,
+} from '@ticketera/contracts';
+import { sql, type Transaction } from 'kysely';
+import { ReservasDatabase, type Database } from '../db/database';
+
+const reservationColumns = [
+  'id',
+  'event_id as eventId',
+  'status',
+  'total_clp as totalClp',
+  'expires_at as expiresAt',
+  sql<number>`greatest(0, floor(extract(epoch from expires_at - now())))::int`.as(
+    'secondsLeft',
+  ),
+] as const;
+
+@Injectable()
+export class ReservationsRepository {
+  constructor(private readonly db: ReservasDatabase) {}
+
+  createHold(
+    trx: Transaction<Database>,
+    userId: string,
+    request: InternalCreateHoldRequest,
+    correlationId: string,
+    totalClp: number,
+  ) {
+    const { eventId, buyer, event } = request;
+    return trx
+      .insertInto('reservations')
+      .values({
+        id: randomUUID(),
+        user_id: userId,
+        buyer_type: buyer.type,
+        buyer_name: buyer.name,
+        buyer_email: buyer.email,
+        event_id: eventId,
+        event_name: event.name,
+        event_starts_at: new Date(event.startsAt),
+        price_clp: event.priceClp,
+        status: 'HELD',
+        expires_at: sql<Date>`now() + ${HOLD_MINUTES}::int * interval '1 minute'`,
+        total_clp: totalClp,
+        correlation_id: correlationId,
+      })
+      .returning(reservationColumns)
+      .executeTakeFirstOrThrow();
+  }
+
+  findById(userId: string, id: string) {
+    return this.db
+      .selectFrom('reservations')
+      .select(reservationColumns)
+      .where('id', '=', id)
+      .where('user_id', '=', userId)
+      .executeTakeFirst();
+  }
+
+  findActive(userId: string, eventId: string) {
+    return this.db
+      .selectFrom('reservations')
+      .select(reservationColumns)
+      .where('event_id', '=', eventId)
+      .where('user_id', '=', userId)
+      .where('status', '=', 'HELD')
+      .where('expires_at', '>', sql<Date>`now()`)
+      .executeTakeFirst();
+  }
+
+  async findBlockingId(
+    userId: string,
+    eventId: string,
+  ): Promise<string | undefined> {
+    const reservation = await this.db
+      .selectFrom('reservations')
+      .select('id')
+      .where('event_id', '=', eventId)
+      .where('user_id', '=', userId)
+      .where('status', 'in', ['HELD', 'PAYMENT_PENDING'])
+      .executeTakeFirst();
+    return reservation?.id;
+  }
+
+  findSeats(reservationId: string) {
+    return this.db
+      .selectFrom('reservation_seats')
+      .select(['seat_id as seatId', 'label'])
+      .where('reservation_id', '=', reservationId)
+      .orderBy('seat_id')
+      .execute();
+  }
+
+  lockById(trx: Transaction<Database>, userId: string, id: string) {
+    return trx
+      .selectFrom('reservations')
+      .select(['id', 'event_id as eventId', 'status'])
+      .where('id', '=', id)
+      .where('user_id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst();
+  }
+
+  async cancel(trx: Transaction<Database>, id: string): Promise<void> {
+    await trx
+      .updateTable('reservations')
+      .set({ status: 'CANCELLED' })
+      .where('id', '=', id)
+      .execute();
+  }
+}

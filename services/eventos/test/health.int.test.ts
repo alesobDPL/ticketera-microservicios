@@ -47,9 +47,9 @@ it('responde 200 en live y ready con PostgreSQL disponible', async () => {
 
 it('agota el tiempo de espera de una consulta que supera un segundo', async () => {
   const db = app.get(CatalogDatabase);
-  await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toThrow(
-    'Query read timeout',
-  );
+  await expect(sql`select pg_sleep(2)`.execute(db)).rejects.toMatchObject({
+    code: '57014',
+  });
 });
 
 it('responde 503 en ready y mantiene live en 200 cuando se detiene PostgreSQL', async () => {

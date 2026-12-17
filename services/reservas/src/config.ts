@@ -1,0 +1,29 @@
+import { z } from 'zod';
+
+const configSchema = z.object({
+  PORT: z.coerce.number().int().min(1).max(65535).default(4002),
+  DATABASE_URL: z.string().trim().min(1),
+  REDIS_URL: z.string().trim().min(1),
+  SEED_FILE: z.string().trim().min(1),
+  SWEEP_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+  LOG_LEVEL: z
+    .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
+    .default('info'),
+});
+
+export type ReservasConfig = z.infer<typeof configSchema>;
+
+export function readConfig(
+  environment: NodeJS.ProcessEnv = process.env,
+): ReservasConfig {
+  const result = configSchema.safeParse(environment);
+  if (!result.success) {
+    const field = result.error.issues[0]?.path[0];
+    throw new Error(`Configuración inválida de reservas en ${String(field)}.`);
+  }
+  return result.data;
+}

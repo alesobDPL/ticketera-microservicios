@@ -1,0 +1,246 @@
+import type { Me, Reservation, SeatMapResponse } from '@ticketera/contracts';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { seedEvents } from '../lib/events.fixture';
+import { EventDetail } from './EventDetail';
+import { SessionProvider } from './SessionProvider';
+
+const event = seedEvents[0];
+const eventUrl = `/api/events/${event.id}`;
+const activeUrl = `/api/reservations/active?eventId=${event.id}`;
+const user: Me['user'] = { id: event.id, name: 'Puma Turquesa', type: 'guest' };
+const reservation: Reservation = {
+  id: 'd630ce34-91a4-431b-9868-f627f1984e14', eventId: event.id, status: 'HELD',
+  seats: [{ seatId: 'F7', label: 'F7' }], totalClp: event.priceClp,
+  expiresAt: '2027-01-01T00:10:00Z', secondsLeft: 600,
+};
+const map: SeatMapResponse = {
+  eventId: event.id, layout: { rows: ['F'], seatsPerRow: 8, aisleAfter: 4 },
+  seats: Array.from({ length: 8 }, (_, index) => ({
+    seatId: `F${index + 1}`, label: `F${index + 1}`, row: 'F', number: index + 1, status: 'available',
+  })),
+};
+const request = jest.fn();
+const mockPush = jest.fn();
+const originalFetch = globalThis.fetch;
+
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
+
+function response(status: number, body?: unknown) {
+  return { status, ok: status < 300, json: async () => body };
+}
+
+function apiError(status: number, code: string, extra = {}) {
+  return response(status, { error: { code, message: code, ...extra } });
+}
+
+function setup(authenticated = true, initial: Partial<typeof defaultRoutes> = {}) {
+  const routes = { ...defaultRoutes, ...initial };
+  request.mockImplementation(async (url: string) => {
+    switch (url) {
+      case '/api/me': return authenticated ? response(200, { user }) : response(401);
+      case '/api/auth/guest': return response(201, { user });
+      case eventUrl: return routes.event();
+      case `${eventUrl}/seats`: return routes.seats();
+      case activeUrl: return routes.active();
+      case '/api/reservations': return routes.create();
+      case `/api/reservations/${reservation.id}`: return routes.release();
+      default: throw new Error(`Ruta inesperada ${url}`);
+    }
+  });
+  render(<SessionProvider><EventDetail eventId={event.id} /></SessionProvider>);
+  return routes;
+}
+
+const defaultRoutes = {
+  event: () => response(200, { event }),
+  seats: () => response(200, map),
+  active: () => response(404),
+  create: () => response(201, { reservation }),
+  release: () => response(204),
+};
+
+function seat(id: string) {
+  return screen.getByRole('button', { name: new RegExp(`^Asiento ${id},`) });
+}
+
+async function press(name: string) {
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+}
+
+async function ready() {
+  await act(async () => {});
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  request.mockReset();
+  mockPush.mockReset();
+  globalThis.fetch = request;
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+  globalThis.fetch = originalFetch;
+});
+
+it('retoma la reserva activa al abrir y bloquea el plano', async () => {
+  setup().active = () => response(200, { reservation });
+  await ready();
+
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, retenido por ti');
+  expect(seat('F1')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByText('Retomaste tu reserva')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /pagar/i })).not.toBeInTheDocument();
+});
+
+it('limita a seis los asientos elegidos', async () => {
+  setup();
+  await ready();
+  for (let index = 1; index <= 7; index++) fireEvent.click(seat(`F${index}`));
+
+  expect(screen.getByText('Máximo 6 asientos por compra')).toHaveAttribute('aria-live', 'polite');
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, disponible');
+});
+
+it('entra como invitado y retiene la misma selección', async () => {
+  setup(false);
+  await ready();
+  fireEvent.click(seat('F7'));
+  await press('Entrar como demo y retener');
+
+  const urls = request.mock.calls.map(([url]) => url);
+  expect(urls.indexOf('/api/auth/guest')).toBeLessThan(urls.indexOf('/api/reservations'));
+  expect(request).toHaveBeenCalledWith('/api/reservations', expect.objectContaining({
+    body: JSON.stringify({ eventId: event.id, seatIds: ['F7'] }),
+  }));
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, retenido por ti');
+});
+
+it('quita los asientos en conflicto, conserva los demás y refresca el plano', async () => {
+  const routes = setup();
+  routes.create = () => apiError(409, 'seats_unavailable', { seats: ['F7', 'F8'] });
+  await ready();
+  for (const id of ['F6', 'F7', 'F8']) fireEvent.click(seat(id));
+  await press('Retener asientos');
+
+  expect(screen.getByText('Esos asientos ya no están disponibles: F7, F8')).toBeVisible();
+  expect(seat('F6')).toHaveAccessibleName('Asiento F6, seleccionado');
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, disponible');
+  expect(seat('F8')).toHaveAccessibleName('Asiento F8, disponible');
+  expect(request.mock.calls.filter(([url]) => url === `${eventUrl}/seats`)).toHaveLength(2);
+});
+
+it('recupera la retención que ya existe después del 409', async () => {
+  const routes = setup();
+  routes.create = () => {
+    routes.active = () => response(200, { reservation });
+    return apiError(409, 'active_hold_exists', { reservationId: reservation.id });
+  };
+  await ready();
+  fireEvent.click(seat('F7'));
+  await press('Retener asientos');
+
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, retenido por ti');
+  expect(screen.getByText('Retomaste tu reserva')).toBeVisible();
+});
+
+it('muestra el tiempo real de espera del límite de intentos', async () => {
+  setup().create = () => apiError(429, 'rate_limited', { retryAfterSeconds: 12 });
+  await ready();
+  fireEvent.click(seat('F7'));
+  await press('Retener asientos');
+
+  expect(screen.getByRole('alert')).toHaveTextContent(/^Demasiados intentos\. Prueba de nuevo en 12 s$/);
+});
+
+it.each(['event', 'seats', 'active', 'create', 'release'] as const)('redirige por un 401 de %s', async (route) => {
+  setup(true, {
+    active: route === 'release' ? () => response(200, { reservation }) : defaultRoutes.active,
+    [route]: () => apiError(401, 'unauthorized'),
+  });
+  await ready();
+  if (route === 'create') {
+    fireEvent.click(seat('F7'));
+    await press('Retener asientos');
+  }
+  if (route === 'release') await press('Soltar asientos');
+
+  expect(mockPush).toHaveBeenCalledWith(`/login?motivo=sesion&next=/events/${event.id}`);
+});
+
+it('redirige por el 401 del plano aunque fallen primero los datos del evento', async () => {
+  setup(true, {
+    event: () => apiError(503, 'catalog_unavailable'),
+    seats: () => apiError(401, 'unauthorized'),
+  });
+  await ready();
+  expect(mockPush).toHaveBeenCalledWith(`/login?motivo=sesion&next=/events/${event.id}`);
+});
+
+it.each([false, true])('confirma el vencimiento con la API (activa: %s)', async (active) => {
+  const routes = setup();
+  routes.active = () => response(200, { reservation: { ...reservation, secondsLeft: 1 } });
+  await ready();
+  routes.active = () => active ? response(200, { reservation }) : response(404);
+  await act(() => jest.advanceTimersByTimeAsync(1_000));
+
+  expect(request.mock.calls.filter(([url]) => url === activeUrl)).toHaveLength(2);
+  if (active) {
+    expect(seat('F7')).toHaveAccessibleName('Asiento F7, retenido por ti');
+    expect(screen.getByRole('button', { name: 'Soltar asientos' })).toBeVisible();
+  } else {
+    expect(screen.getByText('Tu reserva venció')).toBeVisible();
+    await press('Elegir de nuevo');
+    expect(screen.getByRole('button', { name: 'Retener asientos' })).toBeDisabled();
+  }
+});
+
+it('suelta la reserva y limpia la selección', async () => {
+  const routes = setup();
+  routes.active = () => response(200, { reservation });
+  await ready();
+  routes.active = () => response(404);
+  await press('Soltar asientos');
+
+  expect(screen.getByText('Soltaste tus asientos')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Retener asientos' })).toBeDisabled();
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, disponible');
+});
+
+it('mantiene el plano ante dos fallas de sondeo y recupera la conexión', async () => {
+  const routes = setup();
+  await ready();
+  routes.seats = () => { throw new TypeError('Sin red'); };
+  await act(() => jest.advanceTimersByTimeAsync(4_000));
+
+  expect(screen.getByText('Sin conexión. Reintentando…')).toBeVisible();
+  expect(seat('F7')).toBeEnabled();
+  routes.seats = () => response(200, map);
+  await act(() => jest.advanceTimersByTimeAsync(2_000));
+  expect(screen.queryByText('Sin conexión. Reintentando…')).not.toBeInTheDocument();
+});
+
+it('quita de la selección los asientos que dejan de estar disponibles en el sondeo', async () => {
+  const routes = setup();
+  await ready();
+  for (const id of ['F6', 'F7']) fireEvent.click(seat(id));
+  routes.seats = () => response(200, {
+    ...map, seats: map.seats.map((item) => item.seatId === 'F7' ? { ...item, status: 'held' } : item),
+  });
+  await act(() => jest.advanceTimersByTimeAsync(2_000));
+
+  expect(screen.getByText('Esos asientos ya no están disponibles: F7')).toBeVisible();
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, retenido por otra persona');
+  expect(seat('F6')).toHaveAccessibleName('Asiento F6, seleccionado');
+});
+
+it('permite reintentar una carga fallida', async () => {
+  const routes = setup(true, { seats: () => apiError(503, 'reservations_unavailable') });
+  await ready();
+  expect(screen.getByRole('alert')).toBeVisible();
+  routes.seats = () => response(200, map);
+  await press('Reintentar');
+  expect(seat('F7')).toBeVisible();
+});

@@ -14,8 +14,9 @@ export function createLoggerParams(options: {
   correlation: CorrelationMode;
   level?: string;
   destination?: DestinationStream;
+  debugPaths?: RegExp[];
 }): Params {
-  const { service, correlation, level, destination } = options;
+  const { service, correlation, level, destination, debugPaths } = options;
 
   const pinoHttp: Options = {
     base: { service, instanceId: getInstanceId() },
@@ -44,6 +45,17 @@ export function createLoggerParams(options: {
         const path = request.url?.split('?', 1)[0];
         return path === '/health/live' || path === '/health/ready';
       },
+    },
+    customLogLevel(request, response) {
+      if (response.statusCode >= 500) return 'error';
+
+      const path = request.url?.split('?', 1)[0] ?? '';
+      const isDebugPath = debugPaths?.some(
+        (pattern) => path.search(pattern) !== -1,
+      );
+      if (response.statusCode === 404 && isDebugPath) return 'debug';
+      if (response.statusCode >= 400) return 'warn';
+      return isDebugPath ? 'debug' : 'info';
     },
     formatters: {
       level: (label) => ({ level: label }),

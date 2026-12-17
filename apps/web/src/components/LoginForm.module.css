@@ -1,0 +1,83 @@
+.options,
+.form,
+.field {
+  display: grid;
+}
+
+.options {
+  gap: var(--space-24);
+}
+
+.form {
+  gap: var(--space-16);
+  padding-block-start: var(--space-24);
+  border-block-start: 1px solid var(--border);
+}
+
+.field {
+  gap: var(--space-8);
+  font-weight: var(--font-semibold);
+}
+
+.field input,
+.primary,
+.secondary {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: var(--space-12) var(--space-16);
+  font: inherit;
+}
+
+.field input {
+  min-inline-size: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-weight: var(--font-regular);
+}
+
+.field input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.primary,
+.secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.secondary {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  cursor: wait;
+}
+
+.spinner {
+  inline-size: var(--space-16);
+  block-size: var(--space-16);
+  border: var(--focus-width) solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-chip);
+  animation: spin var(--motion-duration) linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}

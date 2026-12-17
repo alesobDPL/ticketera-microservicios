@@ -4,4 +4,15 @@ module.exports = {
   ...preset,
   testMatch: ['**/*.test.ts', '!**/*.int.test.ts'],
   testPathIgnorePatterns: ['/node_modules/'],
+  // Jest ejecuta las pruebas en CommonJS. Kysely se distribuye como ESM.
+  transform: {
+    ...preset.transform,
+    '[/\\\\]kysely[/\\\\].*\\.js$': [
+      'ts-jest',
+      { tsconfig: { allowJs: true, isolatedModules: true } },
+    ],
+  },
+  transformIgnorePatterns: [
+    '[/\\\\]node_modules[/\\\\](?!\\.pnpm[/\\\\]|kysely[/\\\\])',
+  ],
 };
