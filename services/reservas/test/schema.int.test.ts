@@ -114,23 +114,38 @@ describe('Esquema de reservas', () => {
     ).rejects.toMatchObject({ code: '23503' });
   });
 
-  it('rechaza un asiento disponible o vendido que referencia una reserva', async () => {
+  it('rechaza un asiento disponible que referencia una reserva', async () => {
     const hold = reservation();
     await db.insertInto('reservations').values(hold).execute();
-    for (const status of ['available', 'sold'] as const) {
-      await expect(
-        db
-          .insertInto('event_seats')
-          .values({
-            event_id: hold.event_id,
-            seat_id: 'F7',
-            label: 'F7',
-            status,
-            reservation_id: hold.id,
-          })
-          .execute(),
-      ).rejects.toMatchObject({ code: '23514' });
-    }
+    await expect(
+      db
+        .insertInto('event_seats')
+        .values({
+          event_id: hold.event_id,
+          seat_id: 'F7',
+          label: 'F7',
+          status: 'available',
+          reservation_id: hold.id,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('acepta un asiento vendido con su reserva', async () => {
+    const sale = { ...reservation(), status: 'CONFIRMED' as const };
+    await db.insertInto('reservations').values(sale).execute();
+    const seat = await db
+      .insertInto('event_seats')
+      .values({
+        event_id: sale.event_id,
+        seat_id: 'F7',
+        label: 'F7',
+        status: 'sold',
+        reservation_id: sale.id,
+      })
+      .returning(['status', 'reservation_id'])
+      .executeTakeFirstOrThrow();
+    expect(seat).toEqual({ status: 'sold', reservation_id: sale.id });
   });
 
   it('rechaza el estado de reserva PAID', async () => {

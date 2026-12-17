@@ -23,3 +23,10 @@ SELECT 'asiento_sin_reserva_activa', es.event_id, es.seat_id, es.reservation_id
 FROM event_seats AS es
 LEFT JOIN reservations AS r ON r.id = es.reservation_id AND r.event_id = es.event_id
 WHERE es.status = 'held' AND (r.id IS NULL OR r.status NOT IN ('HELD', 'PAYMENT_PENDING'));
+
+-- 4. Cada asiento vendido con reserva apunta a una reserva confirmada del mismo evento.
+SELECT 'asiento_vendido_sin_reserva_confirmada', es.event_id, es.seat_id, es.reservation_id
+FROM event_seats AS es
+LEFT JOIN reservations AS r ON r.id = es.reservation_id
+WHERE es.status = 'sold' AND es.reservation_id IS NOT NULL
+  AND (r.status IS DISTINCT FROM 'CONFIRMED' OR r.event_id IS DISTINCT FROM es.event_id);

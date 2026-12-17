@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import type { Database } from './database';
 import * as reservationsMigration from './migrations/0001_reservations';
+import * as paymentsMigration from './migrations/0002_payments';
 
 export async function migrateDatabase(db: Kysely<Database>): Promise<void> {
   const migrator = new Migrator({
@@ -9,6 +10,7 @@ export async function migrateDatabase(db: Kysely<Database>): Promise<void> {
     provider: {
       getMigrations: async () => ({
         '0001_reservations': reservationsMigration,
+        '0002_payments': paymentsMigration,
       }),
     },
   });
