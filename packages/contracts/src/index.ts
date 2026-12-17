@@ -3,6 +3,8 @@ export * from './auth';
 export * from './catalog';
 export * from './envelope';
 export * from './http';
+export * from './messages';
+export * from './payments';
 export * from './reservations';
 export * from './seats';
 export * from './trace';

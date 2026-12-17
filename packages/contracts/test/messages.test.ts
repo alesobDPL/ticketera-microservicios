@@ -1,0 +1,92 @@
+import { MESSAGE_TYPES, MessageSchemas } from '../src';
+
+const reservationId = 'c427a836-9eac-4db4-9814-bf1b75dea715';
+const eventId = '3f1c2a9e-8b4d-4e6f-a1c3-5d7e9f0b2a11';
+const chargeId = 'f348325e-6e3e-438e-94bb-b53fd9bb91a6';
+const chargePayload = {
+  reservationId,
+  userId: 'd630ce34-91a4-431b-9868-f627f1984e14',
+  amount: 18000,
+  demoFault: 'none',
+};
+const envelope = {
+  messageId: '295f1909-ca74-465d-8b8a-46652df88164',
+  correlationId: 'dab59e9d-56ed-4d97-9031-6928edafaad9',
+  causationId: 'dab59e9d-56ed-4d97-9031-6928edafaad9',
+  occurredAt: '2028-01-22T23:10:00.000Z',
+};
+
+const validMessages = [
+  { type: 'payments.charge', payload: chargePayload },
+  {
+    type: 'payment.approved',
+    payload: { reservationId, chargeId, providerChargeId: 'provider-123' },
+  },
+  {
+    type: 'payment.rejected',
+    payload: { reservationId, chargeId, reason: 'gateway_error' },
+  },
+  {
+    type: 'reservation.confirmed',
+    payload: {
+      reservationId,
+      buyer: { name: 'Invitado', email: 'guest@demo.local' },
+      event: { id: eventId, name: 'Gala de Verano', startsAt: '2028-01-22T20:00:00-03:00' },
+      seats: [{ seatId: 'F1', label: 'F1' }],
+      totalClp: 18000,
+      confirmedAt: envelope.occurredAt,
+    },
+  },
+  {
+    type: 'reservation.cancelled',
+    payload: { reservationId, eventId, reason: 'released' },
+  },
+  {
+    type: 'reservation.expired',
+    payload: { reservationId, eventId, reason: 'payment_expired' },
+  },
+] as const;
+
+test('el catálogo contiene los seis tipos de F3', () => {
+  expect(Object.values(MESSAGE_TYPES).sort()).toEqual(
+    validMessages.map(({ type }) => type).sort(),
+  );
+});
+
+test.each(validMessages)('acepta un sobre de $type', (message) => {
+  const input = { ...envelope, ...message };
+  expect(MessageSchemas[message.type].parse(input)).toEqual(input);
+});
+
+test('rechaza un sobre con un tipo distinto al de su esquema', () => {
+  const input = { ...envelope, type: 'payment.approved', payload: chargePayload };
+  expect(MessageSchemas['payments.charge'].safeParse(input).success).toBe(false);
+});
+
+test('rechaza un payload de cobro sin demoFault', () => {
+  const { reservationId, userId, amount } = chargePayload;
+  const input = {
+    ...envelope,
+    type: 'payments.charge',
+    payload: { reservationId, userId, amount },
+  };
+  expect(MessageSchemas['payments.charge'].safeParse(input).success).toBe(false);
+});
+
+test.each([-1, 18000.5])('rechaza un cobro con amount %s', (amount) => {
+  const input = {
+    ...envelope,
+    type: 'payments.charge',
+    payload: { ...chargePayload, amount },
+  };
+  expect(MessageSchemas['payments.charge'].safeParse(input).success).toBe(false);
+});
+
+test.each([
+  { type: 'payment.rejected', payload: { reservationId, chargeId } },
+  { type: 'reservation.cancelled', payload: { reservationId, eventId } },
+  { type: 'reservation.expired', payload: { reservationId, eventId } },
+] as const)('rechaza un reason desconocido en $type', ({ type, payload }) => {
+  const input = { ...envelope, type, payload: { ...payload, reason: 'unknown' } };
+  expect(MessageSchemas[type].safeParse(input).success).toBe(false);
+});

@@ -19,9 +19,16 @@ export function computeTotal(priceClp: number, seatCount: number): number {
   return priceClp * seatCount;
 }
 
-type StoredReservation = Omit<Reservation, 'expiresAt' | 'seats'> & {
-  expiresAt: Date;
-};
+type TransitionFields =
+  'statusReason' | 'paymentRejectionReason' | 'confirmedAt';
+
+type StoredReservation = Omit<
+  Reservation,
+  'expiresAt' | 'seats' | TransitionFields
+> &
+  Partial<Pick<Reservation, TransitionFields>> & {
+    expiresAt: Date;
+  };
 
 function reservationResponse(
   reservation: StoredReservation,
@@ -32,6 +39,9 @@ function reservationResponse(
       ...reservation,
       expiresAt: reservation.expiresAt.toISOString(),
       seats,
+      statusReason: reservation.statusReason ?? null,
+      paymentRejectionReason: reservation.paymentRejectionReason ?? null,
+      confirmedAt: reservation.confirmedAt ?? null,
     },
   };
 }
