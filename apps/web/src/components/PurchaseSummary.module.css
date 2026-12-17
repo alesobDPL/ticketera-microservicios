@@ -1,0 +1,118 @@
+.summary {
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+}
+
+.seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice,
+.error {
+  margin: 0;
+}
+
+.notice:not(:empty),
+.error:not(:empty) {
+  margin-block-start: var(--space-8);
+}
+
+.notice {
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+.primary,
+.release {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  inline-size: 100%;
+  min-block-size: calc(var(--space-40) + var(--space-4));
+  margin-block-start: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.release {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.primary:disabled,
+.release:disabled {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.primary:focus-visible,
+.release:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.spinner {
+  flex: 0 0 auto;
+  inline-size: var(--space-16);
+  block-size: var(--space-16);
+  border: var(--focus-width) solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-chip);
+  animation: spin calc(var(--motion-duration) * 4) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+@media (width < 768px) {
+  .summary {
+    position: fixed;
+    z-index: 1;
+    inset-inline: 0;
+    inset-block-end: 0;
+    max-block-size: 50dvh;
+    overflow-y: auto;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+}
