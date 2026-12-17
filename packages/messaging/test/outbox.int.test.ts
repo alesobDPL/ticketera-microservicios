@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { MESSAGE_TYPES } from '@ticketera/contracts';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { RabbitMQContainer, type StartedRabbitMQContainer } from '@testcontainers/rabbitmq';
+import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import { connect, type ChannelModel } from 'amqplib';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
@@ -33,7 +33,7 @@ async function freePort(): Promise<number> {
 
 describe('Outbox transaccional', () => {
   let postgres: StartedPostgreSqlContainer;
-  let rabbit: StartedRabbitMQContainer;
+  let rabbit: StartedTestContainer;
   let db: Kysely<MessagingDatabase>;
   let broker: ChannelModel;
   let connection: ReturnType<typeof createAmqpConnection>;
@@ -47,9 +47,12 @@ describe('Outbox transaccional', () => {
       pool: new Pool({ connectionString: postgres.getConnectionUri() }),
     }) });
     await createMessagingTables(db);
-    rabbit = await new RabbitMQContainer('rabbitmq:4-management-alpine')
-      .withExposedPorts({ container: 5672, host: await freePort() }).start();
-    const url = rabbit.getAmqpUrl();
+    rabbit = await new GenericContainer('rabbitmq:4-management-alpine')
+      .withWaitStrategy(Wait.forHttp('/api/health/checks/ready-to-serve-clients', 15672)
+        .withBasicCredentials('guest', 'guest'))
+      .withStartupTimeout(90_000)
+      .withExposedPorts(15672, { container: 5672, host: await freePort() }).start();
+    const url = `amqp://${rabbit.getHost()}:${rabbit.getMappedPort(5672)}`;
     broker = await connect(url);
     connection = createAmqpConnection({ url, logger });
     await connection.connect({ timeout: 5_000 });

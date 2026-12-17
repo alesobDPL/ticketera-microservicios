@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MESSAGE_TYPES } from '@ticketera/contracts';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { RabbitMQContainer, type StartedRabbitMQContainer } from '@testcontainers/rabbitmq';
+import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import { connect, type ChannelModel, type ConfirmChannel, type GetMessage } from 'amqplib';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
@@ -44,7 +44,7 @@ async function eventually<T>(read: () => T | Promise<T>, description: string): P
 
 describe('Consumidores idempotentes', () => {
   let postgres: StartedPostgreSqlContainer;
-  let rabbit: StartedRabbitMQContainer;
+  let rabbit: StartedTestContainer;
   let db: Kysely<MessagingDatabase>;
   let broker: ChannelModel;
   let publisher: ConfirmChannel;
@@ -62,9 +62,12 @@ describe('Consumidores idempotentes', () => {
       pool: new Pool({ connectionString: postgres.getConnectionUri() }),
     }) });
     await createMessagingTables(db);
-    rabbit = await new RabbitMQContainer('rabbitmq:4-management-alpine')
-      .withExposedPorts({ container: 5672, host: await freePort() }).start();
-    const url = rabbit.getAmqpUrl();
+    rabbit = await new GenericContainer('rabbitmq:4-management-alpine')
+      .withWaitStrategy(Wait.forHttp('/api/health/checks/ready-to-serve-clients', 15672)
+        .withBasicCredentials('guest', 'guest'))
+      .withStartupTimeout(90_000)
+      .withExposedPorts(15672, { container: 5672, host: await freePort() }).start();
+    const url = `amqp://${rabbit.getHost()}:${rabbit.getMappedPort(5672)}`;
     broker = await connect(url);
     publisher = await broker.createConfirmChannel();
     connection = createAmqpConnection({ url, logger });
@@ -178,7 +181,8 @@ describe('Consumidores idempotentes', () => {
       causationId: envelope.messageId,
       payload: { reservationId: envelope.payload.reservationId, chargeId: randomUUID(), providerChargeId: 'cargo-2' },
     });
-    const begin = jest.fn(async () => ({ done: response })).mockResolvedValueOnce({ retry: true });
+    const begin = jest.fn(async (): Promise<{ done: typeof response } | { retry: true }> => ({ done: response }))
+      .mockResolvedValueOnce({ retry: true });
     const finished = jest.fn();
     consumer = createTwoPhaseConsumer({ db, connection, queue, logger, begin, async finish(trx, message, result) {
       const mark = await trx.selectFrom('processed_messages').selectAll()

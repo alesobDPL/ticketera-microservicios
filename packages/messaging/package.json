@@ -6,8 +6,9 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
-    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
+    "jest:messaging": "jest --transform=\"{\\\"^.+[.][tj]s$\\\":[\\\"ts-jest\\\",{\\\"tsconfig\\\":{\\\"rootDir\\\":\\\"../..\\\",\\\"allowJs\\\":true,\\\"isolatedModules\\\":true}}]}\" --transformIgnorePatterns=\"node_modules/(?![.]pnpm/|kysely/|promise-breaker/)\"",
+    "test": "pnpm jest:messaging --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "pnpm jest:messaging --runInBand --testMatch=\"**/*.int.test.ts\"",
     "test:all": "pnpm test && pnpm test:int",
     "lint": "eslint src test --no-error-on-unmatched-pattern",
     "typecheck": "tsc -p tsconfig.json --noEmit"

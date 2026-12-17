@@ -1,7 +1,7 @@
 import { MessageEnvelopeSchema, MessageSchemas, type F3Message, type MessageType } from '@ticketera/contracts';
 import type { AmqpConnectionManager, ChannelWrapper } from 'amqp-connection-manager';
 import type { Channel, ConsumeMessage } from 'amqplib';
-import type { Kysely, Transaction } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Logger } from 'pino';
 import type { MessagingDatabase } from './schema';
 import { assertTopology, type TopologyOptions } from './topology';
@@ -17,13 +17,12 @@ type Handler<DB extends MessagingDatabase> = (trx: Transaction<DB>, envelope: F3
 type BeginResult<Result> = { done: Result } | { retry: unknown };
 type Outcome = { duplicate: boolean } | { retry: unknown };
 
-async function registerMessage(trx: Transaction<MessagingDatabase>, envelope: F3Message): Promise<boolean> {
-  const inserted = await trx.insertInto('processed_messages')
-    .values({ message_id: envelope.messageId, type: envelope.type })
-    .onConflict((conflict) => conflict.column('message_id').doNothing())
-    .returning('message_id')
-    .executeTakeFirst();
-  return inserted !== undefined;
+async function registerMessage<DB extends MessagingDatabase>(trx: Transaction<DB>, envelope: F3Message): Promise<boolean> {
+  const inserted = await sql`
+    insert into processed_messages (message_id, type) values (${envelope.messageId}, ${envelope.type})
+    on conflict (message_id) do nothing
+  `.execute(trx);
+  return inserted.numAffectedRows === 1n;
 }
 
 function parseMessage(message: ConsumeMessage): F3Message {
@@ -108,11 +107,11 @@ export function createTwoPhaseConsumer<DB extends MessagingDatabase, Result>(
   },
 ): ChannelWrapper {
   const { db, begin, finish } = options;
-  const messagingDb: Kysely<MessagingDatabase> = db;
   return createConsumer(options, async (envelope) => {
-    const alreadyProcessed = await messagingDb.selectFrom('processed_messages').select('message_id')
-      .where('message_id', '=', envelope.messageId).executeTakeFirst();
-    if (alreadyProcessed) return { duplicate: true };
+    const alreadyProcessed = await sql`
+      select message_id from processed_messages where message_id = ${envelope.messageId}
+    `.execute(db);
+    if (alreadyProcessed.rows.length) return { duplicate: true };
 
     const result = await begin(envelope);
     if ('retry' in result) return result;
