@@ -1,14 +1,18 @@
 import {
   ApiErrorSchema,
   CreateHoldRequestSchema,
+  ERROR_CODES,
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKeySchema,
   InternalCreateHoldRequestSchema,
+  InternalPayRequestSchema,
   ReservationSchema,
   ReservationStatusSchema,
 } from '../src';
 
 const eventId = '3f1c2a9e-8b4d-4e6f-a1c3-5d7e9f0b2a11';
 const sixSeats = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'];
-const reservation = {
+const legacyReservation = {
   id: 'c427a836-9eac-4db4-9814-bf1b75dea715',
   eventId,
   status: 'HELD',
@@ -16,6 +20,12 @@ const reservation = {
   totalClp: 18000,
   expiresAt: '2028-01-22T23:10:00.000Z',
   secondsLeft: 600,
+};
+const reservation = {
+  ...legacyReservation,
+  statusReason: null,
+  paymentRejectionReason: null,
+  confirmedAt: null,
 };
 
 test.each([
@@ -66,6 +76,45 @@ test.each([
 
 test('acepta una reserva válida', () => {
   expect(ReservationSchema.parse(reservation)).toEqual(reservation);
+});
+
+test('completa con null los campos de F3 ausentes en una reserva', () => {
+  expect(ReservationSchema.parse(legacyReservation)).toEqual({
+    ...legacyReservation,
+    statusReason: null,
+    paymentRejectionReason: null,
+    confirmedAt: null,
+  });
+});
+
+test.each([
+  { statusReason: 'unknown' },
+  { paymentRejectionReason: 'unknown' },
+  { confirmedAt: '2028-01-22' },
+])('rechaza los campos de F3 inválidos %j', (fields) => {
+  expect(ReservationSchema.safeParse({ ...reservation, ...fields }).success).toBe(false);
+});
+
+test.each(['none', 'fail', 'slow'])('acepta el modo de falla %s', (demoFault) => {
+  expect(InternalPayRequestSchema.parse({ demoFault })).toEqual({ demoFault });
+});
+
+test.each([{}, { demoFault: 'unknown' }])('rechaza una solicitud de pago con %j', (request) => {
+  expect(InternalPayRequestSchema.safeParse(request).success).toBe(false);
+});
+
+test('usa un UUID como clave de idempotencia del pago', () => {
+  expect(IDEMPOTENCY_KEY_HEADER).toBe('idempotency-key');
+  expect(IdempotencyKeySchema.parse(eventId)).toBe(eventId);
+  expect(IdempotencyKeySchema.safeParse('clave-no-válida').success).toBe(false);
+});
+
+test.each([
+  ['idempotency_key_required', 400],
+  ['reservation_expired', 409],
+  ['payment_already_started', 409],
+] as const)('publica el estado HTTP de %s', (code, status) => {
+  expect(ERROR_CODES[code]).toEqual({ status, message: expect.any(String) });
 });
 
 test.each([{ totalClp: 18000.5 }, { secondsLeft: -1 }])(

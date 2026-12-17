@@ -12,6 +12,7 @@ const reservation: Reservation = {
   id: '295f1909-ca74-465d-8b8a-46652df88164', eventId: event.id, status: 'HELD',
   seats: [{ seatId: 'F7', label: 'F7' }, { seatId: 'F8', label: 'F8' }],
   totalClp: event.priceClp * 2, expiresAt: '2027-01-01T00:10:00Z', secondsLeft: 600,
+  statusReason: null, paymentRejectionReason: null, confirmedAt: null,
 };
 const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const map: SeatMapResponse = {

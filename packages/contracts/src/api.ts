@@ -39,6 +39,10 @@ export const ApiErrorSchema = z.object({
 
 export const ERROR_CODES = {
   invalid_request: { status: 400, message: 'La solicitud no es válida.' },
+  idempotency_key_required: {
+    status: 400,
+    message: 'Para iniciar el pago necesitas una clave de idempotencia válida.',
+  },
   invalid_seats: {
     status: 400,
     message: 'Algunos asientos no existen en este evento.',
@@ -62,6 +66,14 @@ export const ERROR_CODES = {
   reservation_not_held: {
     status: 409,
     message: 'La reserva ya no está retenida.',
+  },
+  reservation_expired: {
+    status: 409,
+    message: 'Tu reserva venció. Vuelve a seleccionar tus asientos.',
+  },
+  payment_already_started: {
+    status: 409,
+    message: 'El pago de esta reserva ya se inició.',
   },
   rate_limited: {
     status: 429,
