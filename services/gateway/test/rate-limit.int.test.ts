@@ -13,7 +13,8 @@ import {
   MeSchema,
 } from '@ticketera/contracts';
 import Redis from 'ioredis';
-import request from 'supertest';
+import request, { type Response } from 'supertest';
+import { seedUsers } from '../src/auth/users.seed';
 import { readConfig } from '../src/config';
 import { GatewayDatabase } from '../src/db/database';
 import { migrateDatabase } from '../src/db/migrate';
@@ -41,6 +42,12 @@ jest.mock('@ticketera/observability', () => {
   };
 });
 
+function sessionCookie(response: Response): string {
+  return (response.headers['set-cookie'] as unknown as string[])[0].split(
+    ';',
+  )[0];
+}
+
 describe('rate limit de gateway', () => {
   let postgres: StartedPostgreSqlContainer | undefined;
   let redis: StartedRedisContainer | undefined;
@@ -60,15 +67,25 @@ describe('rate limit de gateway', () => {
       EVENTOS_URL: 'http://127.0.0.1:1',
       RESERVAS_URL: 'http://localhost:4002',
       JWT_SECRET: 'clave-exclusiva-de-pruebas-del-rate-limit',
+      FIXED_LOGIN_ENABLED: 'true',
+      FIXED_USER_1_PASSWORD: 'prueba-ana',
+      FIXED_USER_2_PASSWORD: 'prueba-bruno',
       RATE_LIMIT_GUEST: '2/600',
+      RATE_LIMIT_LOGIN: '2/600',
       RATE_LIMIT_READ: '1/600',
       TRUST_PROXY: 'false',
     });
     app = await createApp(config);
-    await migrateDatabase(app.get(GatewayDatabase));
+    const db = app.get(GatewayDatabase);
+    await migrateDatabase(db);
+    await seedUsers(db, config);
     await app.init();
     gateway = request(app.getHttpServer());
   }, 120_000);
+
+  beforeEach(async () => {
+    await client?.flushdb();
+  });
 
   afterAll(async () => {
     try {
@@ -111,12 +128,8 @@ describe('rate limit de gateway', () => {
       .expect(429);
     expect(await client!.keys('rl:guest:ip:*')).toHaveLength(1);
 
-    const firstCookie = (
-      first.headers['set-cookie'] as unknown as string[]
-    )[0].split(';')[0];
-    const secondCookie = (
-      second.headers['set-cookie'] as unknown as string[]
-    )[0].split(';')[0];
+    const firstCookie = sessionCookie(first);
+    const secondCookie = sessionCookie(second);
     await gateway.get('/me').set('Cookie', firstCookie).expect(200, first.body);
     await gateway
       .get('/me')
@@ -129,6 +142,46 @@ describe('rate limit de gateway', () => {
       .expect(200, second.body);
     expect(await client!.keys(`rl:read:u:${firstUser.id}:*`)).toHaveLength(1);
     expect(await client!.keys(`rl:read:u:${secondUser.id}:*`)).toHaveLength(1);
+  });
+
+  it('limita la creación de invitados por IP al encadenar cookies', async () => {
+    const first = await gateway.post('/auth/guest').expect(201);
+    const second = await gateway
+      .post('/auth/guest')
+      .set('Cookie', sessionCookie(first))
+      .expect(201);
+
+    await gateway
+      .post('/auth/guest')
+      .set('Cookie', sessionCookie(second))
+      .expect(429)
+      .expect('Retry-After', /^[1-9]\d*$/);
+  });
+
+  it('limita los intentos de login por IP al encadenar cookies de invitado', async () => {
+    const login = (guest: Response) =>
+      gateway
+        .post('/auth/login')
+        .set('Cookie', sessionCookie(guest))
+        .send({ email: 'ana@demo.local', password: 'contraseña-incorrecta' });
+
+    const first = await gateway.post('/auth/guest').expect(201);
+    await login(first).expect(401);
+    const second = await gateway
+      .post('/auth/guest')
+      .set('Cookie', sessionCookie(first))
+      .expect(201);
+    await login(second).expect(401);
+
+    // Renueva la cuota de invitados para emitir otra cookie durante la prueba de login.
+    await client!.del(...(await client!.keys('rl:guest:ip:*')));
+    const third = await gateway
+      .post('/auth/guest')
+      .set('Cookie', sessionCookie(second))
+      .expect(201);
+    await login(third)
+      .expect(429)
+      .expect('Retry-After', /^[1-9]\d*$/);
   });
 
   it('permite el pedido y registra un warn si Redis está detenido', async () => {

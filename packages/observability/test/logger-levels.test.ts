@@ -7,7 +7,8 @@ test.each([
   ['/events/x/seats', 200, 'debug'],
   ['/events/x/seats?poll=true', 200, 'debug'],
   ['/events', 200, 'info'],
-  ['/events/x/seats', 404, 'warn'],
+  ['/events', 404, 'warn'],
+  ['/reservations/active', 404, 'debug'],
   ['/events/x/seats', 429, 'warn'],
   ['/events/x/seats', 503, 'error'],
 ])('registra %s con estado %i en %s', async (path, status, level) => {
@@ -16,7 +17,7 @@ test.each([
     service: 'gateway',
     correlation: 'origin',
     level: 'debug',
-    debugPaths: [/^\/events\/[^/]+\/seats$/],
+    debugPaths: [/^\/events\/[^/]+\/seats$/, /^\/reservations\/active$/],
     destination: {
       write(line: string) {
         logLines.push(line);
