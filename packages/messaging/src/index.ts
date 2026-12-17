@@ -5,3 +5,9 @@ export {
   type OutboxTable,
   type ProcessedMessagesTable,
 } from './schema';
+export { buildEnvelope } from './envelope';
+export { writeOutbox } from './outbox';
+export { createAmqpConnection } from './connection';
+export { assertTopology, type TopologyOptions } from './topology';
+export { OutboxRelay } from './relay';
+export { createIdempotentConsumer, createTwoPhaseConsumer } from './consumer';
