@@ -69,6 +69,29 @@ services:
       timeout: 3s
       retries: 20
 
+  reservas:
+    build:
+      context: .
+      dockerfile: services/reservas/Dockerfile
+    environment:
+      PORT: "4002"
+      DATABASE_URL: postgres://reservas:${RESERVAS_DB_PASSWORD}@postgres:5432/reservas_db
+      REDIS_URL: redis://redis:6379
+      SEED_FILE: /app/infra/seed/catalog.json
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:4002:4002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   gateway:
     build:
       context: .
@@ -79,6 +102,20 @@ services:
       REDIS_URL: redis://redis:6379
       EVENTOS_URL: http://eventos:4001
       EVENTOS_TIMEOUT_MS: ${EVENTOS_TIMEOUT_MS}
+      RESERVAS_URL: http://reservas:4002
+      RESERVAS_TIMEOUT_MS: ${RESERVAS_TIMEOUT_MS:-3000}
+      JWT_SECRET: ${JWT_SECRET}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      FIXED_LOGIN_ENABLED: ${FIXED_LOGIN_ENABLED:-true}
+      FIXED_USER_1_PASSWORD: ${FIXED_USER_1_PASSWORD}
+      FIXED_USER_2_PASSWORD: ${FIXED_USER_2_PASSWORD}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      RATE_LIMIT_GUEST: ${RATE_LIMIT_GUEST:-5/600}
+      RATE_LIMIT_LOGIN: ${RATE_LIMIT_LOGIN:-10/300}
+      RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-30/60}
+      RATE_LIMIT_READ: ${RATE_LIMIT_READ:-300/60}
+      LOAD_USERS_COUNT: ${LOAD_USERS_COUNT:-0}
+      LOAD_USERS_PASSWORD: ${LOAD_USERS_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL}
     ports:
       - "127.0.0.1:4000:4000"
@@ -88,6 +125,8 @@ services:
       redis:
         condition: service_healthy
       eventos:
+        condition: service_healthy
+      reservas:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/ready"]
@@ -103,11 +142,20 @@ services:
         GATEWAY_URL: http://gateway:4000
     environment:
       PORT: "3000"
+      FIXED_LOGIN_ENABLED: ${FIXED_LOGIN_ENABLED:-true}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       gateway:
         condition: service_healthy
+
+  k6:
+    profiles: [load]
+    image: grafana/k6:0.57.0
+    environment:
+      BASE_URL: http://gateway:4000
+    volumes:
+      - ./load/k6:/scripts:ro
 
 volumes:
   postgres-data:
