@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** lote 2 (tareas 5-7) integrado; lote 3 (tareas 8-9) redactado y listo (E16, E17), por lanzar.
-- **Último avance:** encargos del lote 3 redactados y en `Estado=listo`: E16 `reservas` (barrido de vencidas, tarea 8) y E17 `web` (componentes del plano: `Seat`, `SeatMap`, `SeatLegend`, `PurchaseSummary`, `HoldTimer`, tarea 9). Sin archivos en común entre ambos. Lecturas de los dos verificadas en la rama base.
+- **Lote en curso:** lote 3 (tareas 8-9) integrado (E16, E17); sigue lote 4 (tareas 10-12), por redactar.
+- **Último avance:** E16 (`reservas`, barrido de vencidas) y E17 (`web`, componentes del plano) auditados, aceptados por el propietario e integrados en `feat/f2-invitado-retencion` con `integrar-lote.ps1`, punta `96784f198d`. `pnpm test:all` del conjunto en verde (infra 4/4, reservas 8 suites/35 pruebas, gateway 7 suites/34 pruebas).
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** lanzar E16 y E17 (`enviar-encargo.ps1`) → Sonnet.
+- **Siguiente paso:** redactar los encargos del lote 4 (T10 `web` detalle de evento, T11 compose/smoke-f2, T12 k6/load-hold) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -29,8 +29,8 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E13 · `reservas`, plano/conteos/retener/retomar/soltar (F2 lote 2) | 2 | integrado | — |
 | E14 · `gateway`, detalle/plano/chips/proxy de reservas (F2 lote 2) | 2 | integrado | — |
 | E15 · `web`, sesión/login/`TopBar` (F2 lote 2) | 2 | integrado | — |
-| E16 · `reservas`, barrido de vencidas (F2 lote 3) | 3 | listo | lanzar → Sonnet |
-| E17 · `web`, componentes del plano (F2 lote 3) | 3 | listo | lanzar → Sonnet |
+| E16 · `reservas`, barrido de vencidas (F2 lote 3) | 3 | integrado | — |
+| E17 · `web`, componentes del plano (F2 lote 3) | 3 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
