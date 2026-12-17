@@ -6,11 +6,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** los 6 lotes del plan de F2 están integrados en `feat/f2-invitado-retencion`; en corrección el hallazgo bloqueante de la revisión final (E22).
-- **Último avance:** revisión final de F2 por subagente Opus (Propuesta, 2026-12-17): núcleo sólido, un bloqueante (B1, rate limit evadible encadenando cookies de invitado) y un importante (I1, logs de polling en `warn`). El propietario aprobó corregirlos; E22 redactado y listo.
+- **Lote en curso:** los 6 lotes del plan de F2 y la corrección de la revisión final (E22) están integrados en `feat/f2-invitado-retencion`. Sin hallazgos bloqueantes pendientes.
+- **Último avance:** E22 (corrige B1 e I1 de la revisión final) integrado en `feat/f2-invitado-retencion` (punta `c0eebe4`); pruebas del conjunto (`pnpm test:all`) OK.
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** lanzar E22 → Sonnet.
-- **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 en corrección (E22); I2 anotado para el diseño de F4; M5/M6 para F9.
+- **Siguiente paso:** cerrar la rama (`finishing-a-development-branch`) → Sonnet; merge a `main` necesita el sí del propietario.
+- **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E19 · `reservas` en compose + `smoke:f2` (F2 lote 4) | 4 | integrado | — |
 | E20 · k6, retención/invariante (F2 lote 4) | 4 | integrado | — |
 | E21 · `web`, E2E de reservación (F2 lote 5) | 5 | integrado | — |
+| E22 · correcciones de la revisión final de F2 (B1+I1) | — | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
