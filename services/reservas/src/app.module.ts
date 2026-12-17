@@ -17,6 +17,7 @@ import { ReservationsService } from './reservations/reservations.service';
 import { AvailabilityCache } from './seats/availability.cache';
 import { SeatStatesController } from './seats/seat-states.controller';
 import { SeatsRepository } from './seats/seats.repository';
+import { ExpirySweeper } from './sweep/expiry.sweeper';
 
 @Module({
   controllers: [HealthController, SeatStatesController, ReservationsController],
@@ -56,6 +57,15 @@ export class AppModule {
         {
           provide: REDIS,
           useFactory: () => new ReservasRedis(config.REDIS_URL),
+        },
+        {
+          provide: ExpirySweeper,
+          inject: [ReservasDatabase, REDIS, AvailabilityCache],
+          useFactory: (
+            db: ReservasDatabase,
+            redis: ReservasRedis,
+            availability: AvailabilityCache,
+          ) => new ExpirySweeper(config, db, redis, availability),
         },
       ],
     };
