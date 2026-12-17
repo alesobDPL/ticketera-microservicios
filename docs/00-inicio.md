@@ -6,11 +6,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** lote 5 (tarea 13, E21) integrado. Los 6 lotes del plan de F2 están integrados en `feat/f2-invitado-retencion`.
-- **Último avance:** E21 integrado en `feat/f2-invitado-retencion` (punta `f0a3015`); pruebas del conjunto (`pnpm test:all`) OK.
+- **Lote en curso:** los 6 lotes del plan de F2 están integrados en `feat/f2-invitado-retencion`; en corrección el hallazgo bloqueante de la revisión final (E22).
+- **Último avance:** revisión final de F2 por subagente Opus (Propuesta, 2026-12-17): núcleo sólido, un bloqueante (B1, rate limit evadible encadenando cookies de invitado) y un importante (I1, logs de polling en `warn`). El propietario aprobó corregirlos; E22 redactado y listo.
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** revisión final de la rama (subagente Opus) → Sonnet.
-- **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
+- **Siguiente paso:** lanzar E22 → Sonnet.
+- **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 en corrección (E22); I2 anotado para el diseño de F4; M5/M6 para F9.
 
 | Encargo | Lote | Estado | Siguiente paso |
 | --- | --- | --- | --- |
