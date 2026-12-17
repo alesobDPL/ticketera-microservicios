@@ -4,12 +4,12 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 ## Estado actual · actualizado 2026-12-17
 
-- **Fase:** diseño
-- **Funcionalidad activa:** F3 · Saga básica de pago, diseño aprobado (depende de F2, ya en `main`). F1 y F2 están en `main`.
-- **Lote en curso:** ninguno. F2 cerrada: PR #1 fusionado a `main` (merge commit `f0088f4`); rama `feat/f2-invitado-retencion` conservada.
-- **Último avance:** spec de F3 ampliado por el subagente Opus (CHECK `event_seats_reservation_check` movido de F4 a F3, mensajería completa, estados de pago, UI); propietario aprobó el spec y sus 7 decisiones (2026-12-17); marcado Aprobado en el spec y en `docs/hoja-de-ruta.md`, Estado de F3 → `diseño`.
-- **Bloqueos:** ninguno.
-- **Siguiente paso:** escribir el plan de F3 (`superpowers:writing-plans` → `docs/superpowers/plans/`) → subagente Opus; el propietario aprueba el plan.
+- **Fase:** plan
+- **Funcionalidad activa:** F3 · Saga básica de pago, plan aprobado (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados.
+- **Lote en curso:** lote 0 (E23 · E24), ambos `listo`, pendientes de lanzar.
+- **Último avance:** plan de F3 (subagente Opus) aprobado con sus 3 decisiones (2026-12-17); Estado de F3 → `plan` en `docs/hoja-de-ruta.md`; commit `016e0e5` en `main`; creada `feat/f3-saga-pago`; redactados y verificados E23 (contratos de F3) y E24 (paquetes nuevos, esquema de mensajería y dependencias) del lote 0, sin archivos compartidos.
+- **Bloqueos:** ninguno. Pendiente pedir al propietario el sí para empujar `016e0e5` (y la rama) a `origin`.
+- **Siguiente paso:** lanzar lote 0 (`enviar-encargo.ps1` con E23 y E24, en paralelo) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -36,6 +36,8 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E20 · k6, retención/invariante (F2 lote 4) | 4 | integrado | — |
 | E21 · `web`, E2E de reservación (F2 lote 5) | 5 | integrado | — |
 | E22 · correcciones de la revisión final de F2 (B1+I1) | — | integrado | — |
+| E23 · contratos de F3 (lote 0) | 0 | listo | Sonnet: lanzar |
+| E24 · paquetes nuevos, mensajería y dependencias (F3 lote 0) | 0 | listo | Sonnet: lanzar |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
