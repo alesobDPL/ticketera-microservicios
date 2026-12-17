@@ -5,9 +5,10 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
-    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
-    "lint": "eslint src test --no-error-on-unmatched-pattern",
+    "test": "jest --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "jest --testMatch=\"**/*.int.test.ts\" --testMatch=\"**/config.test.ts\"",
+    "test:all": "jest",
+    "lint": "eslint src test",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
