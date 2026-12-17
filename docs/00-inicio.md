@@ -4,12 +4,12 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 ## Estado actual · actualizado 2026-12-17
 
-- **Fase:** implementación
-- **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** los 6 lotes del plan de F2 y la corrección de la revisión final (E22) están integrados en `feat/f2-invitado-retencion`. Sin hallazgos bloqueantes pendientes.
-- **Último avance:** E22 (corrige B1 e I1 de la revisión final) integrado en `feat/f2-invitado-retencion` (punta `c0eebe4`); pruebas del conjunto (`pnpm test:all`) OK.
+- **Fase:** diseño
+- **Funcionalidad activa:** F3 · Saga básica de pago, pendiente de diseño (depende de F2, ya en `main`). F1 y F2 están en `main`.
+- **Lote en curso:** ninguno. F2 cerrada: PR #1 fusionado a `main` (merge commit `f0088f4`); rama `feat/f2-invitado-retencion` conservada.
+- **Último avance:** F2 integrada en `main` vía PR #1 (merge autorizado por el propietario); `docs/hoja-de-ruta.md` actualizado a "en main".
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** cerrar la rama (`finishing-a-development-branch`) → Sonnet; merge a `main` necesita el sí del propietario.
+- **Siguiente paso:** diseñar F3 (`superpowers:brainstorming` → spec) → subagente Opus; el propietario aprueba el spec.
 - **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
