@@ -48,12 +48,14 @@ export function createLoggerParams(options: {
     },
     customLogLevel(request, response) {
       if (response.statusCode >= 500) return 'error';
-      if (response.statusCode >= 400) return 'warn';
 
       const path = request.url?.split('?', 1)[0] ?? '';
-      return debugPaths?.some((pattern) => path.search(pattern) !== -1)
-        ? 'debug'
-        : 'info';
+      const isDebugPath = debugPaths?.some(
+        (pattern) => path.search(pattern) !== -1,
+      );
+      if (response.statusCode === 404 && isDebugPath) return 'debug';
+      if (response.statusCode >= 400) return 'warn';
+      return isDebugPath ? 'debug' : 'info';
     },
     formatters: {
       level: (label) => ({ level: label }),

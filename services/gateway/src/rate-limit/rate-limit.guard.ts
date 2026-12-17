@@ -29,7 +29,8 @@ export class RateLimitGuard implements CanActivate {
 
     const http = context.switchToHttp();
     const request = http.getRequest<SessionRequest>();
-    const user = request.user;
+    const user =
+      category === 'guest' || category === 'login' ? undefined : request.user;
     const retryAfterSeconds = await this.limiter.retryAfter(
       category,
       user ? 'u' : 'ip',
