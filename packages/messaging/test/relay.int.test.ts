@@ -58,7 +58,7 @@ describe('Relé del outbox', () => {
     url = `amqp://${rabbit.getHost()}:${rabbit.getMappedPort(5672)}`;
     connection = createAmqpConnection({ url, logger });
     await connection.connect({ timeout: 5_000 });
-  });
+  }, 240_000);
 
   afterAll(async () => {
     await Promise.all([connection?.close(), db?.destroy()]);
@@ -97,7 +97,7 @@ describe('Relé del outbox', () => {
     const broker = container.getById(rabbit.getId());
     const disconnected = once(connection, 'disconnect');
     try {
-      await container.stop(broker, { timeout: 10 });
+      await container.stop(broker, { timeout: 10_000 });
       await disconnected;
       log.mockClear();
       await relay.runOnce();
@@ -108,9 +108,11 @@ describe('Relé del outbox', () => {
       expect(pending.attempts).toBeGreaterThanOrEqual(1);
       expect(log).toHaveBeenCalledWith(expect.stringContaining('"level":40'));
     } finally {
-      await container.start(broker);
+      await Promise.all([
+        connection.connect({ timeout: 90_000 }),
+        container.start(broker),
+      ]);
     }
-    await connection.connect({ timeout: 30_000 });
     await relay.runOnce();
     await relay.runOnce();
 

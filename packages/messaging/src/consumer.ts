@@ -4,7 +4,7 @@ import type { Channel, ConsumeMessage } from 'amqplib';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Logger } from 'pino';
 import type { MessagingDatabase } from './schema';
-import { assertTopology, type TopologyOptions } from './topology';
+import { assertTopology, DELIVERY_LIMIT, type TopologyOptions } from './topology';
 
 interface ConsumerOptions<DB extends MessagingDatabase> {
   db: Kysely<DB>;
@@ -58,8 +58,11 @@ async function processDelivery(
 
   if ('retry' in outcome) {
     logger.warn({ ...context, err: outcome.retry }, 'Falló el procesamiento del mensaje');
-    // Basic.Reject cuenta como intento fallido en una cola quorum.
-    channel.reject(message, true);
+    // El contador del broker excluye la entrega inicial.
+    const redeliveries = message.properties.headers?.['x-delivery-count'];
+    const exhausted = typeof redeliveries === 'number' && redeliveries >= DELIVERY_LIMIT - 1;
+    // Basic.Reject contabiliza el fallo cuando se reencola en una cola quorum.
+    channel.reject(message, !exhausted);
     return;
   }
 

@@ -1,6 +1,7 @@
 import type { Channel } from 'amqplib';
 
 export const TICKETERA_EXCHANGE = 'ticketera';
+export const DELIVERY_LIMIT = 5;
 
 export interface TopologyOptions {
   service: string;
@@ -29,7 +30,7 @@ export async function assertTopology(
     durable: true,
     arguments: {
       'x-queue-type': 'quorum',
-      'x-delivery-limit': 5,
+      'x-delivery-limit': DELIVERY_LIMIT,
       'x-dead-letter-exchange': deadLetterExchange,
     },
   });

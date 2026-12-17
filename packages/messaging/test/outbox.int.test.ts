@@ -56,7 +56,7 @@ describe('Outbox transaccional', () => {
     broker = await connect(url);
     connection = createAmqpConnection({ url, logger });
     await connection.connect({ timeout: 5_000 });
-  });
+  }, 240_000);
 
   afterAll(async () => {
     await Promise.all([broker?.close(), connection?.close(), db?.destroy()]);

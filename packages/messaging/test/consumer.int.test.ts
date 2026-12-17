@@ -71,7 +71,7 @@ describe('Consumidores idempotentes', () => {
     broker = await connect(url);
     publisher = await broker.createConfirmChannel();
     connection = createAmqpConnection({ url, logger });
-  });
+  }, 240_000);
 
   beforeEach(async () => {
     log.mockClear();
