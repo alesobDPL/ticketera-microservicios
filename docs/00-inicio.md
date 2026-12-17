@@ -4,12 +4,12 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 ## Estado actual · actualizado 2026-12-17
 
-- **Fase:** plan
-- **Funcionalidad activa:** F3 · Saga básica de pago, plan aprobado (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados.
-- **Lote en curso:** lote 0 (E23 · E24), ambos `listo`, pendientes de lanzar.
-- **Último avance:** plan de F3 (subagente Opus) aprobado con sus 3 decisiones (2026-12-17); Estado de F3 → `plan` en `docs/hoja-de-ruta.md`; commit `016e0e5` en `main`; creada `feat/f3-saga-pago`; redactados y verificados E23 (contratos de F3) y E24 (paquetes nuevos, esquema de mensajería y dependencias) del lote 0, sin archivos compartidos.
-- **Bloqueos:** ninguno. Pendiente pedir al propietario el sí para empujar `016e0e5` (y la rama) a `origin`.
-- **Siguiente paso:** lanzar lote 0 (`enviar-encargo.ps1` con E23 y E24, en paralelo) → Sonnet.
+- **Fase:** implementación
+- **Funcionalidad activa:** F3 · Saga básica de pago (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados.
+- **Lote en curso:** lote 0 (E23 · E24) integrado en `feat/f3-saga-pago` (`06f31c6`), `pnpm test:all` en verde. Sigue lote 1 (Tareas 3-5): `packages/messaging` (publicación/relé/consumidor), `reservas` (migración `0002` e invariante regla 4) y `pasarela-simulada`.
+- **Último avance:** E23 ronda 1 auditada de forma independiente (typecheck, test y smoke:f2 en un stack Docker aislado, revertido sin dejar cambios) y aceptada; E24 aceptado; ambos integrados con `integrar-lote.ps1` en `feat/f3-saga-pago` en `06f31c6`, con `pnpm test:all` en verde. Estado de F3 → `en curso` en `docs/hoja-de-ruta.md`.
+- **Bloqueos:** ninguno. Pendiente pedir al propietario el sí para empujar la rama a `origin` y, más adelante, el merge de `feat/f3-saga-pago` a `main`.
+- **Siguiente paso:** encargos del lote 1 (E25 · E26 · E27) redactados y marcados `listo`; lanzarlos en paralelo con `enviar-encargo.ps1` → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -36,8 +36,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E20 · k6, retención/invariante (F2 lote 4) | 4 | integrado | — |
 | E21 · `web`, E2E de reservación (F2 lote 5) | 5 | integrado | — |
 | E22 · correcciones de la revisión final de F2 (B1+I1) | — | integrado | — |
-| E23 · contratos de F3 (lote 0) | 0 | listo | Sonnet: lanzar |
-| E24 · paquetes nuevos, mensajería y dependencias (F3 lote 0) | 0 | listo | Sonnet: lanzar |
+| E23 · contratos de F3 (lote 0) | 0 | integrado | — |
+| E24 · paquetes nuevos, mensajería y dependencias (F3 lote 0) | 0 | integrado | — |
+| E25 · `messaging`, outbox/relé/consumidor (F3 lote 1) | 1 | listo | lanzar → Sonnet |
+| E26 · `reservas`, migración `0002` e invariante (F3 lote 1) | 1 | listo | lanzar → Sonnet |
+| E27 · `pasarela-simulada` (F3 lote 1) | 1 | listo | lanzar → Sonnet |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
