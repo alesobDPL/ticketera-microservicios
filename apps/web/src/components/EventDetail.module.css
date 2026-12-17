@@ -1,0 +1,117 @@
+.main {
+  max-inline-size: calc(var(--space-40) * 32);
+  margin-inline: auto;
+  padding: var(--space-32) var(--space-24);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-8);
+  margin-block-end: var(--space-24);
+  color: var(--text-muted);
+}
+
+.date {
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size-base) * 0.875);
+}
+
+.title {
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: calc(var(--font-size-base) * 3);
+  font-weight: var(--font-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-24);
+  align-items: start;
+}
+
+.plan {
+  min-inline-size: 0;
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.notice:not(:empty) {
+  margin-block-end: var(--space-12);
+  color: var(--warning-text);
+}
+
+.purchase {
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.expired {
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+}
+
+.chooseAgain {
+  inline-size: 100%;
+  min-block-size: calc(var(--space-40) + var(--space-4));
+  margin-block-start: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.login {
+  justify-self: center;
+  padding: var(--space-8);
+  color: var(--text);
+}
+
+@media (width <= 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  .main {
+    padding: var(--space-24) var(--space-16) calc(var(--space-24) + var(--purchase-height, 0px));
+  }
+
+  .title {
+    font-size: calc(var(--font-size-base) * 2);
+  }
+
+  .plan {
+    padding: var(--space-8);
+  }
+
+  .purchase {
+    position: fixed;
+    z-index: 1;
+    inset-inline: 0;
+    inset-block-end: 0;
+    max-block-size: 50dvh;
+    overflow-y: auto;
+    background: var(--surface-sunken);
+    padding-inline: var(--focus-offset);
+  }
+
+  .purchase > section {
+    position: static;
+    max-block-size: none;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+}

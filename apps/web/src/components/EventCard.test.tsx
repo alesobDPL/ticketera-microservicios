@@ -10,5 +10,7 @@ it('muestra la fecha, el nombre, el recinto y el precio final', () => {
   expect(screen.getByText('Teatro Central, Santiago')).toBeInTheDocument();
   expect(screen.getByText('$18.000')).toBeInTheDocument();
   expect(screen.queryByText(/Disponible|Quedan pocos|Agotado/)).not.toBeInTheDocument();
-  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Gala de Verano/ })).toHaveAttribute(
+    'href', `/events/${seedEvents[0].id}`,
+  );
 });
