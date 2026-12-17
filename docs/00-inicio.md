@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F2 · Invitado demo, plano y retención, con plan aprobado (spec: [diseño del MVP](superpowers/specs/2026-12-15-ticketera-mvp-design.md) con sus ampliaciones de F2 · plan: [F2](superpowers/plans/2026-12-16-f2-invitado-retencion.md), 13 tareas en 6 lotes). Rama `feat/f2-invitado-retencion` creada desde `main`. F1 está en `main`.
-- **Lote en curso:** lote 3 (tareas 8-9) integrado (E16, E17); lote 4 (tareas 10-12) con sus 3 encargos redactados y `listo`.
-- **Último avance:** E18 (`web`, pantalla Evento/plano), E19 (`reservas` en compose + `smoke:f2`) y E20 (k6, retención/invariante) redactados y marcados `listo`; lecturas verificadas en la punta de `feat/f2-invitado-retencion`.
+- **Lote en curso:** lote 4 (tareas 10-12) integrado (E18, E19, E20); falta lote 5 (tarea 13, E2E de reservación).
+- **Último avance:** E18, E19 y E20 integrados en `feat/f2-invitado-retencion` (punta `f0177ce`); pruebas del conjunto (`pnpm test:all`) OK.
 - **Bloqueos:** ninguno.
-- **Siguiente paso:** lanzar E18/E19/E20 a Codex → propietario (autorizar) → Sonnet.
+- **Siguiente paso:** redactar el encargo del lote 5 (T13, `apps/web/e2e/reservation.e2e.ts`) → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`).
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -31,6 +31,9 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E15 · `web`, sesión/login/`TopBar` (F2 lote 2) | 2 | integrado | — |
 | E16 · `reservas`, barrido de vencidas (F2 lote 3) | 3 | integrado | — |
 | E17 · `web`, componentes del plano (F2 lote 3) | 3 | integrado | — |
+| E18 · `web`, pantalla Evento/plano (F2 lote 4) | 4 | integrado | — |
+| E19 · `reservas` en compose + `smoke:f2` (F2 lote 4) | 4 | integrado | — |
+| E20 · k6, retención/invariante (F2 lote 4) | 4 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
