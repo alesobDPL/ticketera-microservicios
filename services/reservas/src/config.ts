@@ -10,12 +10,19 @@ const configSchema = z.object({
     .default('true')
     .transform((value) => value === 'true'),
   SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
+  PAYMENT_WINDOW_SECONDS: z.coerce.number().int().positive().default(120),
   LOG_LEVEL: z
     .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
     .default('info'),
 });
 
 export type ReservasConfig = z.infer<typeof configSchema>;
+
+export function readPaymentWindowSeconds(): number {
+  return configSchema.shape.PAYMENT_WINDOW_SECONDS.parse(
+    process.env.PAYMENT_WINDOW_SECONDS,
+  );
+}
 
 export function readConfig(
   environment: NodeJS.ProcessEnv = process.env,

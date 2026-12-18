@@ -11,8 +11,11 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  IDEMPOTENCY_KEY_HEADER,
   INTERNAL_USER_HEADER,
+  IdempotencyKeySchema,
   InternalCreateHoldRequestSchema,
+  InternalPayRequestSchema,
 } from '@ticketera/contracts';
 import { CorrelationId } from '@ticketera/observability';
 import { z } from 'zod';
@@ -105,5 +108,33 @@ export class ReservationsController {
     return respond(() =>
       this.reservations.release(requireUser(header), requireLookupId(id)),
     );
+  }
+
+  @Post(':id/pay')
+  @HttpCode(202)
+  pay(
+    @Headers(INTERNAL_USER_HEADER) header: unknown,
+    @Headers(IDEMPOTENCY_KEY_HEADER) keyHeader: unknown,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return respond(() => {
+      const userId = requireUser(header);
+      const reservationId = requireLookupId(id);
+      const key = IdempotencyKeySchema.safeParse(keyHeader);
+      if (!key.success) {
+        throw new ReservationError({ code: 'idempotency_key_required' });
+      }
+      const request = InternalPayRequestSchema.safeParse(body);
+      if (!request.success) {
+        throw new ReservationError({ code: 'invalid_request' });
+      }
+      return this.reservations.pay(
+        userId,
+        reservationId,
+        key.data,
+        request.data,
+      );
+    });
   }
 }

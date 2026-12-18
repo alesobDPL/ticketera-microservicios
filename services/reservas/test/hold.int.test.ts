@@ -85,6 +85,11 @@ describe('Retener y retomar', () => {
       .set(CORRELATION_HEADER, correlationId)
       .expect(201);
     const { reservation } = ReservationResponseSchema.parse(body);
+    expect(body.reservation).toMatchObject({
+      statusReason: null,
+      paymentRejectionReason: null,
+      confirmedAt: null,
+    });
     expect(reservation).toMatchObject({
       eventId: galaId,
       status: 'HELD',
@@ -173,6 +178,11 @@ describe('Retener y retomar', () => {
       .set(INTERNAL_USER_HEADER, userId)
       .expect(200);
     for (const response of [resumed, found]) {
+      expect(response.body.reservation).toMatchObject({
+        statusReason: null,
+        paymentRejectionReason: null,
+        confirmedAt: null,
+      });
       expect(
         ReservationResponseSchema.parse(response.body).reservation,
       ).toMatchObject({

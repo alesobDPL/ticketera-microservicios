@@ -1,13 +1,18 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type {
-  InternalCreateHoldRequest,
-  Reservation,
-  ReservationResponse,
+import {
+  MESSAGE_TYPES,
+  type InternalCreateHoldRequest,
+  type InternalPayRequest,
+  type Reservation,
+  type ReservationResponse,
 } from '@ticketera/contracts';
+import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import { readPaymentWindowSeconds } from '../config';
 import { ReservasDatabase } from '../db/database';
 import { AvailabilityCache } from '../seats/availability.cache';
 import { releaseSeats, SeatsRepository } from '../seats/seats.repository';
 import { handleHoldFailure, ReservationError } from './errors';
+import { decidePay } from './pay-rules';
 import { ReservationsRepository } from './reservations.repository';
 
 export function computeTotal(priceClp: number, seatCount: number): number {
@@ -19,16 +24,13 @@ export function computeTotal(priceClp: number, seatCount: number): number {
   return priceClp * seatCount;
 }
 
-type TransitionFields =
-  'statusReason' | 'paymentRejectionReason' | 'confirmedAt';
-
 type StoredReservation = Omit<
   Reservation,
-  'expiresAt' | 'seats' | TransitionFields
-> &
-  Partial<Pick<Reservation, TransitionFields>> & {
-    expiresAt: Date;
-  };
+  'expiresAt' | 'seats' | 'confirmedAt'
+> & {
+  expiresAt: Date;
+  confirmedAt: Date | null;
+};
 
 function reservationResponse(
   reservation: StoredReservation,
@@ -38,10 +40,11 @@ function reservationResponse(
     reservation: {
       ...reservation,
       expiresAt: reservation.expiresAt.toISOString(),
+      confirmedAt:
+        reservation.confirmedAt === null
+          ? null
+          : reservation.confirmedAt.toISOString(),
       seats,
-      statusReason: reservation.statusReason ?? null,
-      paymentRejectionReason: reservation.paymentRejectionReason ?? null,
-      confirmedAt: reservation.confirmedAt ?? null,
     },
   };
 }
@@ -49,6 +52,7 @@ function reservationResponse(
 @Injectable()
 export class ReservationsService {
   private readonly logger = new Logger(ReservationsService.name);
+  private readonly paymentWindowSeconds = readPaymentWindowSeconds();
 
   constructor(
     private readonly db: ReservasDatabase,
@@ -116,11 +120,90 @@ export class ReservationsService {
   }
 
   async getById(userId: string, id: string): Promise<ReservationResponse> {
-    return this.withSeats(await this.reservations.findById(userId, id));
+    const found = await this.reservations.findById(userId, id);
+    if (!found) {
+      throw new ReservationError({ code: 'reservation_not_found' });
+    }
+    const { correlationId, ...reservation } = found;
+    const response = await this.withSeats(reservation);
+    this.logger.debug({ correlationId, reservationId: id });
+    return response;
+  }
+
+  async pay(
+    userId: string,
+    id: string,
+    receivedKey: string,
+    request: InternalPayRequest,
+  ): Promise<ReservationResponse> {
+    const { response, message } = await this.db
+      .transaction()
+      .setIsolationLevel('read committed')
+      .execute(async (trx) => {
+        const locked = await this.reservations.lockById(trx, userId, id);
+        if (!locked) {
+          throw new ReservationError({ code: 'reservation_not_found' });
+        }
+        const { correlationId, storedKey, expired, ...reservation } = locked;
+        const { status } = reservation;
+        const decision = decidePay({ status, expired, storedKey, receivedKey });
+        if (decision !== 'start') {
+          this.logger.debug({
+            correlationId,
+            reservationId: id,
+            status,
+            decision,
+          });
+        }
+        if (decision === 'expired' || decision === 'conflict') {
+          throw new ReservationError({
+            code:
+              decision === 'expired'
+                ? 'reservation_expired'
+                : 'payment_already_started',
+            reservationId: id,
+            status,
+          });
+        }
+        const seats = await this.reservations.findSeats(id, trx);
+        if (decision === 'same') {
+          return { response: reservationResponse(reservation, seats) };
+        }
+        const pending = await this.reservations.startPayment(
+          trx,
+          id,
+          receivedKey,
+          this.paymentWindowSeconds,
+        );
+        const envelope = buildEnvelope({
+          type: MESSAGE_TYPES.PAYMENTS_CHARGE,
+          correlationId,
+          payload: {
+            reservationId: id,
+            userId,
+            amount: reservation.totalClp,
+            demoFault: request.demoFault,
+          },
+        });
+        await writeOutbox(trx, envelope);
+        return {
+          response: reservationResponse(pending, seats),
+          message: envelope,
+        };
+      });
+    if (message) {
+      this.logger.log({
+        correlationId: message.correlationId,
+        reservationId: id,
+        messageId: message.messageId,
+        type: message.type,
+      });
+    }
+    return response;
   }
 
   async release(userId: string, id: string): Promise<void> {
-    const eventId = await this.db
+    const { eventId, message } = await this.db
       .transaction()
       .setIsolationLevel('read committed')
       .execute(async (trx) => {
@@ -141,8 +224,24 @@ export class ReservationsService {
         }
         await releaseSeats(trx, reservation.id, reservation.eventId);
         await this.reservations.cancel(trx, reservation.id);
-        return reservation.eventId;
+        const message = buildEnvelope({
+          type: MESSAGE_TYPES.RESERVATION_CANCELLED,
+          correlationId: reservation.correlationId,
+          payload: {
+            reservationId: id,
+            eventId: reservation.eventId,
+            reason: 'released',
+          },
+        });
+        await writeOutbox(trx, message);
+        return { eventId: reservation.eventId, message };
       });
+    this.logger.log({
+      correlationId: message.correlationId,
+      reservationId: id,
+      messageId: message.messageId,
+      type: message.type,
+    });
     await this.availability.invalidate([eventId]);
   }
 
