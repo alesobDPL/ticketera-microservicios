@@ -2,14 +2,14 @@
 
 Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL, Redis, Next.js): reservas, pagos y eventos con consistencia transaccional, sagas y mensajería entre servicios
 
-## Estado actual · actualizado 2026-12-17
+## Estado actual · actualizado 2026-12-18
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F3 · Saga básica de pago (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados.
-- **Lote en curso:** lote 1 (E25 · E26 · E27: `packages/messaging`, `reservas` migración `0002`/invariante, `pasarela-simulada`) integrado en `feat/f3-saga-pago`, junto con dos encargos de corrección (E28 · E29: transform de Jest para `promise-breaker` en `reservas` y `gateway`). Punta en `213a855`, `pnpm test:all` en verde (incluida la integración de `reservas` 43/43 y `gateway` 36/36). Sigue lote 2 (Tareas 6-8): `reservas` pagar/retomar, `pagos`, `gateway` pagar/modo de falla.
-- **Último avance:** E28 y E29 auditados de forma independiente (diff, typecheck, pruebas unitarias y de integración re-ejecutadas en cada worktree) y aceptados; integrados junto con E25-E27 en `feat/f3-saga-pago` con `integrar-lote.ps1`, con `pnpm test:all` en verde en `213a855`. Worktrees de E28/E29 (ya fusionados) limpiados del disco tras un fallo de ruta larga de Windows en `git worktree remove` (se resolvió con `robocopy /MIR` a un directorio vacío). Estado de F3 sigue `en curso` en `docs/hoja-de-ruta.md`.
+- **Lote en curso:** lote 2 (E30 · E31 · E32: `reservas` pagar/retomar, `pagos` cobrar, `gateway` pagar/modo de falla) integrado en `feat/f3-saga-pago`. Punta en `ee2dc82`, `pnpm test:all` en verde (`reservas` test:int, `gateway` test:int 48/48, `pagos` test:int 7/7). Sigue lote 3 (Tareas 9-10): `reservas` resultado de pago/barrido/salud, `web` resumen de compra y clave de pago.
+- **Último avance:** E30, E31 y E32 auditados de forma independiente y aceptados; integrados en `feat/f3-saga-pago` con `integrar-lote.ps1`, con `pnpm test:all` en verde en `ee2dc82`. El script falló al limpiar los worktrees de los tres (`git worktree remove`: "Filename too long", límite de ruta de Windows); quedó deregistrado de `git worktree list` pero las carpetas físicas de `ticketera-microservicios-wt/e30-…`, `e31-…` y `e32-…` siguen en disco y no se pudieron borrar — pendiente de limpieza manual por el propietario (sin cambios sin commitear dentro).
 - **Bloqueos:** ninguno. Pendiente pedir al propietario el sí para empujar la rama a `origin` y, más adelante, el merge de `feat/f3-saga-pago` a `main`.
-- **Siguiente paso:** redactar los encargos del lote 2 (E30 · E31 · E32, Tareas 6-8) desde el plan → Sonnet.
+- **Siguiente paso:** redactar los encargos del lote 3 (E33 · E34, Tareas 9-10) desde el plan → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -43,6 +43,9 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E27 · `pasarela-simulada` (F3 lote 1) | 1 | integrado | — |
 | E28 · corrección, transform de Jest (`reservas`) | — | integrado | — |
 | E29 · corrección, transform de Jest (`gateway`) | — | integrado | — |
+| E30 · `reservas`, pagar/retomar con pago en curso (F3 lote 2) | 2 | integrado | — |
+| E31 · `pagos`, cobrar (F3 lote 2) | 2 | integrado | — |
+| E32 · `gateway`, pagar/modo de falla (F3 lote 2) | 2 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
