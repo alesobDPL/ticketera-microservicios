@@ -5,8 +5,9 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "jest --passWithNoTests --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
-    "test:int": "jest --passWithNoTests --testMatch=\"**/*.int.test.ts\"",
+    "test": "jest --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=\"[.]int[.]test[.]ts$\"",
+    "test:int": "pnpm run test:all --testMatch=\"**/*.int.test.ts\"",
+    "test:all": "node -e \"const config = require('./jest.config'); const expand = (pattern) => pattern.replace('kysely', '(?:kysely|promise-breaker)'); config.transform = Object.fromEntries(Object.entries(config.transform).map(([pattern, options]) => [expand(pattern), options])); config.transformIgnorePatterns = config.transformIgnorePatterns.map(expand); require('jest').run(['--config', JSON.stringify(config), '--runInBand', ...process.argv.slice(1)]);\" --",
     "lint": "eslint src test --no-error-on-unmatched-pattern",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
