@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -13,6 +14,7 @@ import {
 import {
   CatalogSeedSchema,
   ERROR_CODES,
+  IDEMPOTENCY_KEY_HEADER,
   INTERNAL_USER_HEADER,
   MeSchema,
   ReservationResponseSchema,
@@ -127,7 +129,7 @@ describe('aislamiento de reservas entre invitados', () => {
     }
   }, 30_000);
 
-  it('devuelve el mismo 404 al ver, soltar o retomar la reserva ajena', async () => {
+  it('devuelve el mismo 404 al ver, pagar, soltar o retomar la reserva ajena', async () => {
     const owner = request.agent(app!.getHttpServer());
     const other = request.agent(app!.getHttpServer());
     const guest = await owner.post('/auth/guest').expect(201);
@@ -149,6 +151,11 @@ describe('aislamiento de reservas entre invitados', () => {
     await other
       .get(path)
       .set(INTERNAL_USER_HEADER, ownerId)
+      .expect(404, missing);
+    await other
+      .post(`${path}/pay`)
+      .set(INTERNAL_USER_HEADER, ownerId)
+      .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
       .expect(404, missing);
     await other
       .delete(path)
