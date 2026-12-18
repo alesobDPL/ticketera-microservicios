@@ -4,11 +4,13 @@ import {
   AvailabilityCountsSchema,
   CORRELATION_HEADER,
   ERROR_CODES,
+  IDEMPOTENCY_KEY_HEADER,
   INTERNAL_USER_HEADER,
   ReservationResponseSchema,
   SeatStatesSchema,
   type ApiError,
   type InternalCreateHoldRequest,
+  type InternalPayRequest,
 } from '@ticketera/contracts';
 import { z, ZodError, type ZodType } from 'zod';
 import { GATEWAY_CONFIG, type GatewayConfig } from '../config';
@@ -43,7 +45,8 @@ export interface ReservasRequestContext {
 
 interface ReservasRequestOptions {
   method?: 'POST' | 'DELETE';
-  body?: InternalCreateHoldRequest;
+  body?: InternalCreateHoldRequest | InternalPayRequest;
+  idempotencyKey?: string;
   successStatus?: number;
   errorStatuses?: readonly number[];
 }
@@ -71,6 +74,26 @@ export class ReservasClient {
       successStatus: 201,
       errorStatuses: [400, 409],
     });
+  }
+
+  pay(
+    id: string,
+    key: string,
+    body: InternalPayRequest,
+    context: ReservasRequestContext,
+  ) {
+    return this.request(
+      `/reservations/${encodeURIComponent(id)}/pay`,
+      ReservationResponseSchema,
+      context,
+      {
+        method: 'POST',
+        body,
+        idempotencyKey: key,
+        successStatus: 202,
+        errorStatuses: [400, 404, 409],
+      },
+    );
   }
 
   getActiveHold(eventId: string, context: ReservasRequestContext) {
@@ -107,6 +130,7 @@ export class ReservasClient {
     {
       method,
       body,
+      idempotencyKey,
       successStatus = 200,
       errorStatuses = [],
     }: ReservasRequestOptions = {},
@@ -114,6 +138,7 @@ export class ReservasClient {
     const signal = AbortSignal.timeout(this.config.RESERVAS_TIMEOUT_MS);
     const headers = new Headers({ [CORRELATION_HEADER]: correlationId });
     if (userId) headers.set(INTERNAL_USER_HEADER, userId);
+    if (idempotencyKey) headers.set(IDEMPOTENCY_KEY_HEADER, idempotencyKey);
     if (body) headers.set('Content-Type', 'application/json');
     try {
       const response = await fetch(new URL(path, this.config.RESERVAS_URL), {

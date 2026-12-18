@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpException,
   Param,
@@ -13,7 +14,10 @@ import {
 import {
   CreateHoldRequestSchema,
   ERROR_CODES,
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKeySchema,
   InternalCreateHoldRequestSchema,
+  InternalPayRequestSchema,
   ReservationSchema,
   type ReservationResponse,
 } from '@ticketera/contracts';
@@ -27,6 +31,7 @@ import {
   CatalogUnavailableError,
   EventosClient,
 } from '../catalog/eventos.client';
+import { DemoFaultReader } from '../demo/demo-fault.reader';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import {
   ReservasClient,
@@ -46,6 +51,7 @@ export class ReservationsController {
     private readonly eventos: EventosClient,
     private readonly reservas: ReservasClient,
     private readonly users: UsersRepository,
+    private readonly demoFault: DemoFaultReader,
     private readonly logger: PinoLogger,
   ) {}
 
@@ -80,6 +86,31 @@ export class ReservationsController {
     });
     return this.proxy(
       this.reservas.createHold(internalRequest, {
+        correlationId,
+        userId: session.id,
+      }),
+    );
+  }
+
+  @Post(':id/pay')
+  @HttpCode(202)
+  @RateLimit('write')
+  async pay(
+    @Param('id') id: string,
+    @Headers(IDEMPOTENCY_KEY_HEADER) key: unknown,
+    @CurrentUser() session: SessionUser,
+    @CorrelationId() correlationId: string,
+  ): Promise<ReservationResponse> {
+    if (!ReservationSchema.shape.id.safeParse(id).success)
+      throw reservationError('invalid_request');
+    const idempotencyKey = IdempotencyKeySchema.safeParse(key);
+    if (!idempotencyKey.success)
+      throw reservationError('idempotency_key_required');
+
+    const demoFault = await this.demoFault.read(session.id);
+    const body = InternalPayRequestSchema.parse({ demoFault });
+    return this.proxy(
+      this.reservas.pay(id, idempotencyKey.data, body, {
         correlationId,
         userId: session.id,
       }),
