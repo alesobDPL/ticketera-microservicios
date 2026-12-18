@@ -6,10 +6,10 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 
 - **Fase:** implementación
 - **Funcionalidad activa:** F3 · Saga básica de pago (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados.
-- **Lote en curso:** lote 0 (E23 · E24) integrado en `feat/f3-saga-pago` (`06f31c6`), `pnpm test:all` en verde. Sigue lote 1 (Tareas 3-5): `packages/messaging` (publicación/relé/consumidor), `reservas` (migración `0002` e invariante regla 4) y `pasarela-simulada`.
-- **Último avance:** E23 ronda 1 auditada de forma independiente (typecheck, test y smoke:f2 en un stack Docker aislado, revertido sin dejar cambios) y aceptada; E24 aceptado; ambos integrados con `integrar-lote.ps1` en `feat/f3-saga-pago` en `06f31c6`, con `pnpm test:all` en verde. Estado de F3 → `en curso` en `docs/hoja-de-ruta.md`.
+- **Lote en curso:** lote 1 (E25 · E26 · E27: `packages/messaging`, `reservas` migración `0002`/invariante, `pasarela-simulada`) integrado en `feat/f3-saga-pago`, junto con dos encargos de corrección (E28 · E29: transform de Jest para `promise-breaker` en `reservas` y `gateway`). Punta en `213a855`, `pnpm test:all` en verde (incluida la integración de `reservas` 43/43 y `gateway` 36/36). Sigue lote 2 (Tareas 6-8): `reservas` pagar/retomar, `pagos`, `gateway` pagar/modo de falla.
+- **Último avance:** E28 y E29 auditados de forma independiente (diff, typecheck, pruebas unitarias y de integración re-ejecutadas en cada worktree) y aceptados; integrados junto con E25-E27 en `feat/f3-saga-pago` con `integrar-lote.ps1`, con `pnpm test:all` en verde en `213a855`. Worktrees de E28/E29 (ya fusionados) limpiados del disco tras un fallo de ruta larga de Windows en `git worktree remove` (se resolvió con `robocopy /MIR` a un directorio vacío). Estado de F3 sigue `en curso` en `docs/hoja-de-ruta.md`.
 - **Bloqueos:** ninguno. Pendiente pedir al propietario el sí para empujar la rama a `origin` y, más adelante, el merge de `feat/f3-saga-pago` a `main`.
-- **Siguiente paso:** encargos del lote 1 (E25 · E26 · E27) redactados y marcados `listo`; lanzarlos en paralelo con `enviar-encargo.ps1` → Sonnet.
+- **Siguiente paso:** redactar los encargos del lote 2 (E30 · E31 · E32, Tareas 6-8) desde el plan → Sonnet.
 - **Última bitácora:** ninguna todavía. Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -38,9 +38,11 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E22 · correcciones de la revisión final de F2 (B1+I1) | — | integrado | — |
 | E23 · contratos de F3 (lote 0) | 0 | integrado | — |
 | E24 · paquetes nuevos, mensajería y dependencias (F3 lote 0) | 0 | integrado | — |
-| E25 · `messaging`, outbox/relé/consumidor (F3 lote 1) | 1 | listo | lanzar → Sonnet |
-| E26 · `reservas`, migración `0002` e invariante (F3 lote 1) | 1 | listo | lanzar → Sonnet |
-| E27 · `pasarela-simulada` (F3 lote 1) | 1 | listo | lanzar → Sonnet |
+| E25 · `messaging`, outbox/relé/consumidor (F3 lote 1) | 1 | integrado | — |
+| E26 · `reservas`, migración `0002` e invariante (F3 lote 1) | 1 | integrado | — |
+| E27 · `pasarela-simulada` (F3 lote 1) | 1 | integrado | — |
+| E28 · corrección, transform de Jest (`reservas`) | — | integrado | — |
+| E29 · corrección, transform de Jest (`gateway`) | — | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
