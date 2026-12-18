@@ -6,12 +6,18 @@ type ReservationFailure =
       code:
         | 'invalid_request'
         | 'invalid_seats'
+        | 'idempotency_key_required'
         | 'unauthorized'
         | 'reservation_not_found';
     }
   | { code: 'seats_unavailable'; seats: string[] }
   | { code: 'active_hold_exists'; reservationId: string }
-  | { code: 'reservation_not_held'; status: ReservationStatus };
+  | { code: 'reservation_not_held'; status: ReservationStatus }
+  | {
+      code: 'reservation_expired' | 'payment_already_started';
+      reservationId: string;
+      status: ReservationStatus;
+    };
 
 export class ReservationError extends Error {
   constructor(readonly failure: ReservationFailure) {

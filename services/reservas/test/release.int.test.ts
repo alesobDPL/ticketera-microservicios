@@ -10,8 +10,11 @@ import {
   type StartedRedisContainer,
 } from '@testcontainers/redis';
 import {
+  CORRELATION_HEADER,
   ERROR_CODES,
   INTERNAL_USER_HEADER,
+  MESSAGE_TYPES,
+  ReservationCancelledSchema,
   ReservationResponseSchema,
 } from '@ticketera/contracts';
 import request from 'supertest';
@@ -55,10 +58,15 @@ describe('Soltar una retención', () => {
     }
   });
 
-  async function hold(userId: string, seatIds: string[]) {
+  async function hold(
+    userId: string,
+    seatIds: string[],
+    correlationId = randomUUID(),
+  ) {
     const { body } = await server
       .post('/reservations')
       .set(INTERNAL_USER_HEADER, userId)
+      .set(CORRELATION_HEADER, correlationId)
       .send({
         eventId: galaId,
         seatIds,
@@ -75,7 +83,8 @@ describe('Soltar una retención', () => {
 
   it('cancela la reserva y libera sus asientos una sola vez', async () => {
     const userId = randomUUID();
-    const id = await hold(userId, ['A1', 'A2']);
+    const correlationId = randomUUID();
+    const id = await hold(userId, ['A1', 'A2'], correlationId);
     const path = `/reservations/${id}`;
     const response = await server
       .delete(path)
@@ -85,10 +94,21 @@ describe('Soltar una retención', () => {
     expect(
       await db
         .selectFrom('reservations')
-        .select('status')
+        .select(['status', 'status_reason'])
         .where('id', '=', id)
         .executeTakeFirstOrThrow(),
-    ).toEqual({ status: 'CANCELLED' });
+    ).toEqual({ status: 'CANCELLED', status_reason: 'released' });
+    const { body } = await server
+      .get(path)
+      .set(INTERNAL_USER_HEADER, userId)
+      .expect(200);
+    expect(body.reservation).toMatchObject({
+      status: 'CANCELLED',
+      statusReason: 'released',
+      paymentRejectionReason: null,
+      confirmedAt: null,
+      secondsLeft: 0,
+    });
     expect(
       await db
         .selectFrom('event_seats')
@@ -120,6 +140,17 @@ describe('Soltar una retención', () => {
         .where('seat_id', '=', 'A1')
         .executeTakeFirstOrThrow(),
     ).toEqual({ status: 'held', reservation_id: nextId });
+    const messages = await db.selectFrom('outbox').selectAll().execute();
+    expect(messages).toHaveLength(1);
+    const [message] = messages;
+    expect(message.type).toBe(MESSAGE_TYPES.RESERVATION_CANCELLED);
+    expect(message.routing_key).toBe(MESSAGE_TYPES.RESERVATION_CANCELLED);
+    expect(ReservationCancelledSchema.parse(message.payload)).toMatchObject({
+      messageId: message.id,
+      correlationId,
+      causationId: correlationId,
+      payload: { reservationId: id, eventId: galaId, reason: 'released' },
+    });
   });
 
   it('oculta la retención al intentar soltarla otro usuario', async () => {

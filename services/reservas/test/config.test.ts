@@ -19,6 +19,7 @@ describe('Configuración de reservas', () => {
       PORT: 4002,
       SWEEP_ENABLED: true,
       SWEEP_INTERVAL_MS: 5000,
+      PAYMENT_WINDOW_SECONDS: 120,
       LOG_LEVEL: 'info',
     });
   });
@@ -30,6 +31,7 @@ describe('Configuración de reservas', () => {
         PORT: '4102',
         SWEEP_ENABLED: 'false',
         SWEEP_INTERVAL_MS: '250',
+        PAYMENT_WINDOW_SECONDS: '90',
         LOG_LEVEL: 'debug',
       }),
     ).toEqual({
@@ -37,6 +39,7 @@ describe('Configuración de reservas', () => {
       PORT: 4102,
       SWEEP_ENABLED: false,
       SWEEP_INTERVAL_MS: 250,
+      PAYMENT_WINDOW_SECONDS: 90,
       LOG_LEVEL: 'debug',
     });
   });
@@ -47,6 +50,10 @@ describe('Configuración de reservas', () => {
     ['SEED_FILE', ' '],
     ['SWEEP_ENABLED', '1'],
     ['SWEEP_INTERVAL_MS', '0'],
+    ['PAYMENT_WINDOW_SECONDS', '0'],
+    ['PAYMENT_WINDOW_SECONDS', '-1'],
+    ['PAYMENT_WINDOW_SECONDS', '1.5'],
+    ['PAYMENT_WINDOW_SECONDS', 'abc'],
     ['LOG_LEVEL', 'verbose'],
   ])('rechaza un valor inválido en %s', (key, value) => {
     expect(() => readConfig({ ...environment, [key]: value })).toThrow(

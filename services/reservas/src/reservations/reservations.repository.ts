@@ -4,7 +4,7 @@ import {
   HOLD_MINUTES,
   type InternalCreateHoldRequest,
 } from '@ticketera/contracts';
-import { sql, type Transaction } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import { ReservasDatabase, type Database } from '../db/database';
 
 const reservationColumns = [
@@ -13,9 +13,12 @@ const reservationColumns = [
   'status',
   'total_clp as totalClp',
   'expires_at as expiresAt',
-  sql<number>`greatest(0, floor(extract(epoch from expires_at - now())))::int`.as(
-    'secondsLeft',
-  ),
+  'status_reason as statusReason',
+  'payment_rejection_reason as paymentRejectionReason',
+  'confirmed_at as confirmedAt',
+  sql<number>`case when status in ('HELD', 'PAYMENT_PENDING')
+      then greatest(0, floor(extract(epoch from expires_at - now())))::int
+      else 0 end`.as('secondsLeft'),
 ] as const;
 
 @Injectable()
@@ -55,6 +58,7 @@ export class ReservationsRepository {
     return this.db
       .selectFrom('reservations')
       .select(reservationColumns)
+      .select('correlation_id as correlationId')
       .where('id', '=', id)
       .where('user_id', '=', userId)
       .executeTakeFirst();
@@ -66,8 +70,15 @@ export class ReservationsRepository {
       .select(reservationColumns)
       .where('event_id', '=', eventId)
       .where('user_id', '=', userId)
-      .where('status', '=', 'HELD')
-      .where('expires_at', '>', sql<Date>`now()`)
+      .where((eb) =>
+        eb.or([
+          eb('status', '=', 'PAYMENT_PENDING'),
+          eb.and([
+            eb('status', '=', 'HELD'),
+            eb('expires_at', '>', sql<Date>`now()`),
+          ]),
+        ]),
+      )
       .executeTakeFirst();
   }
 
@@ -85,8 +96,8 @@ export class ReservationsRepository {
     return reservation?.id;
   }
 
-  findSeats(reservationId: string) {
-    return this.db
+  findSeats(reservationId: string, connection: Kysely<Database> = this.db) {
+    return connection
       .selectFrom('reservation_seats')
       .select(['seat_id as seatId', 'label'])
       .where('reservation_id', '=', reservationId)
@@ -97,17 +108,40 @@ export class ReservationsRepository {
   lockById(trx: Transaction<Database>, userId: string, id: string) {
     return trx
       .selectFrom('reservations')
-      .select(['id', 'event_id as eventId', 'status'])
+      .select(reservationColumns)
+      .select([
+        'correlation_id as correlationId',
+        'idempotency_key as storedKey',
+        sql<boolean>`expires_at <= now()`.as('expired'),
+      ])
       .where('id', '=', id)
       .where('user_id', '=', userId)
       .forUpdate()
       .executeTakeFirst();
   }
 
+  startPayment(
+    trx: Transaction<Database>,
+    id: string,
+    key: string,
+    paymentWindowSeconds: number,
+  ) {
+    return trx
+      .updateTable('reservations')
+      .set({
+        status: 'PAYMENT_PENDING',
+        idempotency_key: key,
+        expires_at: sql<Date>`now() + ${paymentWindowSeconds}::int * interval '1 second'`,
+      })
+      .where('id', '=', id)
+      .returning(reservationColumns)
+      .executeTakeFirstOrThrow();
+  }
+
   async cancel(trx: Transaction<Database>, id: string): Promise<void> {
     await trx
       .updateTable('reservations')
-      .set({ status: 'CANCELLED' })
+      .set({ status: 'CANCELLED', status_reason: 'released' })
       .where('id', '=', id)
       .execute();
   }
