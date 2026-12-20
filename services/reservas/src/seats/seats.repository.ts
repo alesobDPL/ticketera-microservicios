@@ -72,6 +72,28 @@ export class SeatsRepository {
       )
       .execute();
   }
+
+  async sellSeats(
+    trx: Transaction<Database>,
+    reservationId: string,
+    eventId: string,
+  ): Promise<void> {
+    await trx
+      .selectFrom('event_seats')
+      .select('seat_id')
+      .where('event_id', '=', eventId)
+      .where('reservation_id', '=', reservationId)
+      .orderBy('seat_id')
+      .forUpdate()
+      .execute();
+    await trx
+      .updateTable('event_seats')
+      .set({ status: 'sold' })
+      .where('event_id', '=', eventId)
+      .where('reservation_id', '=', reservationId)
+      .where('status', '=', 'held')
+      .execute();
+  }
 }
 
 export async function releaseSeats(

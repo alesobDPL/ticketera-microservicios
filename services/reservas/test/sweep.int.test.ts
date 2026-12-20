@@ -12,6 +12,7 @@ import {
 } from '@testcontainers/redis';
 import {
   INTERNAL_USER_HEADER,
+  ReservationExpiredSchema,
   ReservationResponseSchema,
   SeatStatesSchema,
   type ReservationStatus,
@@ -50,6 +51,7 @@ describe('Barrido de reservas vencidas', () => {
         REDIS_URL: redis.getConnectionUrl(),
         SEED_FILE: resolve(__dirname, '../../../infra/seed/catalog.json'),
         SWEEP_ENABLED: 'false',
+        OUTBOX_RELAY_ENABLED: 'false',
         LOG_LEVEL: 'silent',
       }),
     );
@@ -70,6 +72,7 @@ describe('Barrido de reservas vencidas', () => {
       .execute();
     await db.deleteFrom('reservation_seats').execute();
     await db.deleteFrom('reservations').execute();
+    await db.deleteFrom('outbox').execute();
   });
 
   afterEach(() => {
@@ -150,6 +153,22 @@ describe('Barrido de reservas vencidas', () => {
     expect(await sweeper.runOnce()).toEqual({ expired: 1, skipped: false });
 
     expect(await getStatus(id)).toBe('EXPIRED');
+    expect(
+      await db
+        .selectFrom('reservations')
+        .select('status_reason')
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status_reason: 'hold_expired' });
+    const message = await db
+      .selectFrom('outbox')
+      .selectAll()
+      .executeTakeFirstOrThrow();
+    expect(ReservationExpiredSchema.parse(message.payload).payload).toEqual({
+      reservationId: id,
+      eventId: galaId,
+      reason: 'hold_expired',
+    });
     expect(await getSeat('F7')).toEqual({
       status: 'available',
       reservation_id: null,
@@ -167,7 +186,7 @@ describe('Barrido de reservas vencidas', () => {
       (['CANCELLED', 'PAYMENT_PENDING', 'CONFIRMED'] as const).map(
         async (status, index) => {
           const booking = await hold(`F${index + 1}`);
-          await expire(booking.id);
+          if (status !== 'PAYMENT_PENDING') await expire(booking.id);
           await db
             .updateTable('reservations')
             .set({ status })
@@ -188,6 +207,39 @@ describe('Barrido de reservas vencidas', () => {
     for (const { id, status } of otherReservations) {
       expect(await getStatus(id)).toBe(status);
     }
+  });
+
+  it('vence el plazo de pago y escribe reservation.expired', async () => {
+    const { id, userId } = await hold();
+    await server
+      .post(`/reservations/${id}/pay`)
+      .set(INTERNAL_USER_HEADER, userId)
+      .set('idempotency-key', randomUUID())
+      .send({ demoFault: 'none' })
+      .expect(202);
+    await expire(id);
+    expect(await sweeper.runOnce()).toEqual({ expired: 1, skipped: false });
+    expect(
+      await db
+        .selectFrom('reservations')
+        .select(['status', 'status_reason'])
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'EXPIRED', status_reason: 'payment_expired' });
+    expect(await getSeat('F7')).toEqual({
+      status: 'available',
+      reservation_id: null,
+    });
+    const message = await db
+      .selectFrom('outbox')
+      .selectAll()
+      .where('type', '=', 'reservation.expired')
+      .executeTakeFirstOrThrow();
+    expect(ReservationExpiredSchema.parse(message.payload).payload).toEqual({
+      reservationId: id,
+      eventId: galaId,
+      reason: 'payment_expired',
+    });
   });
 
   it('procesa 150 reservas en una vuelta e invalida cada evento una sola vez', async () => {
