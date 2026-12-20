@@ -1,0 +1,75 @@
+.main {
+  max-inline-size: calc(var(--space-40) * 12 + var(--space-32));
+  margin-inline: auto;
+  padding: var(--space-40) var(--space-16);
+  display: grid;
+  gap: var(--space-16);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-24);
+  padding: var(--space-24);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-featured);
+  background: var(--surface);
+  min-inline-size: 0;
+}
+
+.header {
+  display: grid;
+  gap: var(--space-4);
+  font-family: var(--font-heading);
+}
+
+.header h1 {
+  font-size: calc(var(--font-size-base) * 1.75);
+  font-weight: var(--font-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.header p {
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+}
+
+.summary {
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+}
+
+.summary dl {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-16);
+}
+
+.summary dt {
+  color: var(--text-muted);
+}
+
+.summary dd {
+  margin: 0;
+  font-weight: var(--font-semibold);
+}
+
+@media (width < 768px) {
+  .main {
+    padding-block: var(--space-24) calc(var(--space-40) * 2 + var(--space-16));
+  }
+
+  .card {
+    padding: var(--space-16);
+  }
+}
