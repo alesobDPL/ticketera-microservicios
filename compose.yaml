@@ -95,6 +95,43 @@ services:
       timeout: 3s
       retries: 20
 
+  pasarela-simulada:
+    build:
+      context: .
+      dockerfile: services/pasarela-simulada/Dockerfile
+    environment:
+      PORT: "4010"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  pagos:
+    build:
+      context: .
+      dockerfile: services/pagos/Dockerfile
+    environment:
+      PORT: "4003"
+      DATABASE_URL: postgres://pagos:${PAGOS_DB_PASSWORD}@postgres:5432/pagos_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      PASARELA_URL: http://pasarela-simulada:4010
+      PASARELA_TIMEOUT_MS: ${PASARELA_TIMEOUT_MS:-2000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      pasarela-simulada:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   gateway:
     build:
       context: .
