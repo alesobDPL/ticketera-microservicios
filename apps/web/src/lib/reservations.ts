@@ -1,6 +1,7 @@
 import {
   ApiErrorSchema,
   EventDetailResponseSchema,
+  IDEMPOTENCY_KEY_HEADER,
   ReservationResponseSchema,
   SeatMapResponseSchema,
   type CreateHoldRequest,
@@ -49,4 +50,17 @@ export async function createHold(eventId: string, seatIds: string[]) {
 
 export async function releaseHold(id: string) {
   await request(`/reservations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function payReservation(id: string, key: string) {
+  const response = await request(`/reservations/${encodeURIComponent(id)}/pay`, {
+    method: 'POST', headers: { [IDEMPOTENCY_KEY_HEADER]: key },
+  });
+  return ReservationResponseSchema.parse(await response.json()).reservation;
+}
+
+export async function fetchReservation(id: string): Promise<Reservation | null> {
+  const response = await request(`/reservations/${encodeURIComponent(id)}`, undefined, true);
+  if (response.status === 404) return null;
+  return ReservationResponseSchema.parse(await response.json()).reservation;
 }

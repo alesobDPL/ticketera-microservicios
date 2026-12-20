@@ -29,6 +29,7 @@ const map: SeatMapResponse = {
 const states = [
   'cargando', 'sin-sesion', 'eligiendo-maximo', 'reteniendo', 'con-retencion', 'soltada',
   'vencio', 'conflicto', 'limite', 'sin-conexion', 'agotado',
+  'pagando', 'pago-en-curso', 'pago-sin-conexion',
 ] as const;
 
 function seat(page: Page, id: string) {
@@ -51,8 +52,12 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
         await page.clock.pauseAt(new Date(instant.getTime() + 60_000));
 
         const noSession = state === 'sin-sesion' || state === 'cargando';
-        const hasHold = state === 'con-retencion' || state === 'soltada' || state === 'vencio';
-        let active = hasHold ? { ...reservation, secondsLeft: state === 'vencio' ? 1 : 540 } : null;
+        const hasHold = ['con-retencion', 'soltada', 'vencio', 'pagando', 'pago-en-curso', 'pago-sin-conexion'].includes(state);
+        let active: Reservation | null = hasHold ? {
+          ...reservation,
+          status: state === 'pago-en-curso' ? 'PAYMENT_PENDING' : 'HELD',
+          secondsLeft: state === 'vencio' ? 1 : 540,
+        } : null;
         let unavailable: string[] = [];
         let failPoll = false;
 
@@ -75,6 +80,10 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
           } });
         });
         await page.route(reservationsApi, (route) => {
+          if (route.request().url().endsWith('/pay')) {
+            if (state === 'pagando') return;
+            if (state === 'pago-sin-conexion') return route.abort();
+          }
           if (route.request().method() === 'DELETE') {
             active = null;
             return route.fulfill({ status: 204 });
@@ -98,6 +107,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
         const plan = page.getByRole('group', { name: 'Plano de asientos' });
         const summary = page.getByRole('region', { name: 'Resumen de compra' });
         const retain = summary.getByRole('button', { name: 'Retener asientos' });
+        const pay = summary.getByRole('button', { name: /^Pagar \(simulado\) · \$/ });
 
         if (state !== 'cargando') await expect(plan).toBeVisible();
         switch (state) {
@@ -128,6 +138,32 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
             await expect(seat(page, 'F7')).toHaveAccessibleName('Asiento F7, retenido por ti');
             await seat(page, 'F7').scrollIntoViewIfNeeded();
             await expect(summary.getByRole('timer')).toHaveText('09:00');
+            await expect(pay).toBeEnabled();
+            await expect(summary.getByText('Pago de prueba: no se cobra nada real')).toBeVisible();
+            expect((await pay.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+            if (viewport.width === 375) {
+              expect(await pay.evaluate((button) => button.getBoundingClientRect().width === button.parentElement!.clientWidth - 32)).toBe(true);
+            }
+            break;
+          case 'pagando':
+            await pay.click();
+            await expect(pay).toHaveAttribute('aria-busy', 'true');
+            await expect(pay).toBeDisabled();
+            await expect(summary.getByRole('button', { name: 'Soltar asientos' })).toBeDisabled();
+            await expect(seat(page, 'A1')).toBeDisabled();
+            break;
+          case 'pago-en-curso':
+            await expect(page.getByText('Tienes un pago en curso')).toBeVisible();
+            await expect(page.getByRole('link', { name: 'Ver estado del pago' })).toHaveAttribute('href', `/reservations/${reservation.id}`);
+            await expect(summary).toHaveCount(0);
+            await expect(seat(page, 'A1')).toBeDisabled();
+            break;
+          case 'pago-sin-conexion':
+            await pay.click();
+            await expect(page.getByRole('main').getByRole('alert')).toHaveText('Sin conexión.');
+            await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+            await expect(pay).toBeEnabled();
+            await expect(summary.getByText('Pago de prueba: no se cobra nada real')).toBeInViewport({ ratio: 1 });
             break;
           case 'soltada':
             await summary.getByRole('button', { name: 'Soltar asientos' }).click();
@@ -169,7 +205,7 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
             break;
         }
 
-        await expect(page.getByRole('button', { name: /pagar/i })).toHaveCount(0);
+        if (!['con-retencion', 'pagando', 'pago-sin-conexion'].includes(state)) await expect(pay).toHaveCount(0);
         await expect(page).toHaveScreenshot(`evento-${state}-${size}.png`, { animations: 'disabled' });
       });
     }

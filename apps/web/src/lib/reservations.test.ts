@@ -1,5 +1,6 @@
 import { seedEvents } from './events.fixture';
-import { createHold, fetchActiveHold, fetchEvent, fetchSeatMap, releaseHold } from './reservations';
+import { IDEMPOTENCY_KEY_HEADER } from '@ticketera/contracts';
+import { createHold, fetchActiveHold, fetchEvent, fetchReservation, fetchSeatMap, payReservation, releaseHold } from './reservations';
 
 const event = seedEvents[0];
 const reservation = {
@@ -58,4 +59,36 @@ it('conserva el error analizado y distingue el HTTP del estado de la reserva', a
   respond(409, { error });
 
   await expect(createHold(event.id, ['F7'])).rejects.toEqual({ status: 409, error });
+});
+
+it('inicia el pago con la clave de idempotencia y sin cuerpo', async () => {
+  const pending = { ...reservation, status: 'PAYMENT_PENDING' };
+  const key = 'dc5c541c-5f2a-4f93-8dab-e1aa0f4dba4b';
+  respond(202, { reservation: pending });
+
+  await expect(payReservation(reservation.id, key)).resolves.toEqual(pending);
+  expect(request).toHaveBeenCalledWith(`/api/reservations/${reservation.id}/pay`, {
+    credentials: 'same-origin', cache: 'no-store', method: 'POST', headers: { [IDEMPOTENCY_KEY_HEADER]: key },
+  });
+});
+
+it.each([
+  ['payment_already_started', 'PAYMENT_PENDING'],
+  ['reservation_expired', 'EXPIRED'],
+])('conserva el HTTP 409 y el estado de la reserva para %s', async (code, status) => {
+  const error = { code, message: code, status, reservationId: reservation.id };
+  respond(409, { error });
+
+  await expect(payReservation(reservation.id, 'key')).rejects.toEqual({ status: 409, error });
+});
+
+it('consulta una reserva por id y devuelve null ante 404', async () => {
+  respond(200, { reservation });
+  respond(404);
+
+  await expect(fetchReservation(reservation.id)).resolves.toEqual(reservation);
+  await expect(fetchReservation(reservation.id)).resolves.toBeNull();
+  expect(request).toHaveBeenCalledWith(`/api/reservations/${reservation.id}`, expect.objectContaining({
+    credentials: 'same-origin', cache: 'no-store',
+  }));
 });
