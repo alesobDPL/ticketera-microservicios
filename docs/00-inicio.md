@@ -2,14 +2,14 @@
 
 Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL, Redis, Next.js): reservas, pagos y eventos con consistencia transaccional, sagas y mensajería entre servicios
 
-## Estado actual · actualizado 2026-12-18
+## Estado actual · actualizado 2026-12-20
 
 - **Fase:** implementación
-- **Funcionalidad activa:** F3 · Saga básica de pago (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados.
-- **Lote en curso:** lote 3 (E33 · E34, Tareas 9-10): `reservas` resultado de pago/barrido/salud, `web` botón "Pagar (simulado)" en el plano. Encargos redactados y en estado `listo`; aún no lanzados a Codex. Lote 2 (E30 · E31 · E32) integrado en `feat/f3-saga-pago`, punta en `ee2dc82`, `pnpm test:all` en verde.
-- **Último avance:** E33 y E34 redactados por Sonnet desde el plan, verificados (lecturas existen en la punta de `feat/f3-saga-pago`, sin solape de archivos entre ambos, `docs/` prohibido en los dos, lote coincide con la tabla del plan) y marcados `listo`. Commit en `docs/privado` (`0b54b45`).
-- **Bloqueos:** ninguno para seguir. Pendientes: pedir al propietario el sí para empujar la rama a `origin` y, más adelante, el merge de `feat/f3-saga-pago` a `main`; limpieza manual del propietario de las carpetas físicas de `ticketera-microservicios-wt/e30-…`, `e31-…` y `e32-…` (quedaron en disco tras un fallo de `integrar-lote.ps1` al desregistrarlas; ruta de Windows demasiado larga, sin cambios sin commitear dentro).
-- **Siguiente paso:** lanzar E33 y E34 con `enviar-encargo.ps1` (pueden ir en paralelo: no comparten archivos) → Sonnet.
+- **Funcionalidad activa:** F3 · Saga básica de pago (depende de F2, ya en `main`). F1 y F2 están en `main`. Rama `feat/f3-saga-pago` creada desde `main`, con spec y plan commiteados. Rama empujada a `origin/feat/f3-saga-pago` (autorizado por el propietario).
+- **Lote en curso:** lote 3 (E33 · E34, Tareas 9-10) integrado en `feat/f3-saga-pago`, punta en `1679a2e`. `pnpm test:all` falló en lote por contención de recursos al correr todo el monorepo a la vez (no regresión): `services/reservas test:int` aislado dio 57/57 OK en el mismo commit. Lote 2 (E30 · E31 · E32) integrado antes, en verde.
+- **Último avance:** E33 y E34 integrados; Seguimiento de ambos corregido para registrar el hallazgo de contención y cerrar el bloqueo aparente de pruebas del conjunto. El propietario pidió terminar F3 completo sin preguntas intermedias (lote 4, lote 5, verificación final y revisión final de la rama), consultando solo decisiones importantes al final; sin commit ni merge a `main`, solo en ramas externas.
+- **Bloqueos:** ninguno para seguir. Pendientes de más adelante: el sí del propietario para el merge de `feat/f3-saga-pago` a `main`; limpieza manual de las carpetas físicas de `ticketera-microservicios-wt/e30-…`, `e31-…` y `e32-…` (quedaron en disco tras un fallo de `integrar-lote.ps1` al desregistrarlas; ruta de Windows demasiado larga, sin cambios sin commitear dentro); limpieza de los worktrees de E33/E34 (conservados por las pruebas del conjunto marcadas `fallan en lote`, ya explicadas como contención).
+- **Siguiente paso:** redactar los encargos E35 (Tarea 11, web "Pago") y E36 (Tarea 12, compose + `smoke:f3`) del lote 4 → Sonnet.
 - **Última bitácora:** [2026-12-18-1900-redaccion-e33-e34](privado/bitacora/2026-12-18-1900-redaccion-e33-e34.md). Revisión final de F1: [docs/privado/fases-y-pruebas/revision-final-f1-esqueleto.md](privado/fases-y-pruebas/revision-final-f1-esqueleto.md) (Propuesto, 2026-12-16) — sin bloqueantes; sus 2 hallazgos importantes y 3 menores corregidos y aceptados en E8 (`138a9ff`). Revisión final de F2: [docs/privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md](privado/fases-y-pruebas/revision-final-f2-invitado-retencion.md) (Propuesto, 2026-12-17) — B1 e I1 corregidos e integrados en E22; I2 pendiente de anotar para el diseño de F4; M1-M3 y M5/M6 pendientes de decisión del propietario.
 
 | Encargo | Lote | Estado | Siguiente paso |
@@ -46,6 +46,8 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 | E30 · `reservas`, pagar/retomar con pago en curso (F3 lote 2) | 2 | integrado | — |
 | E31 · `pagos`, cobrar (F3 lote 2) | 2 | integrado | — |
 | E32 · `gateway`, pagar/modo de falla (F3 lote 2) | 2 | integrado | — |
+| E33 · `reservas`, resultado de pago/barrido (F3 lote 3) | 3 | integrado | — |
+| E34 · `web`, pagar (simulado) en el plano (F3 lote 3) | 3 | integrado | — |
 
 <!-- Fases: descubrimiento | diseño | plan | implementación | revisión | despliegue.
      Este bloque es el índice; el detalle de cada encargo vive en su Seguimiento (docs/privado/encargos/).
