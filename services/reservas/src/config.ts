@@ -4,6 +4,7 @@ const configSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4002),
   DATABASE_URL: z.string().trim().min(1),
   REDIS_URL: z.string().trim().min(1),
+  RABBITMQ_URL: z.string().trim().min(1).optional(),
   SEED_FILE: z.string().trim().min(1),
   SWEEP_ENABLED: z
     .enum(['true', 'false'])
@@ -11,6 +12,11 @@ const configSchema = z.object({
     .transform((value) => value === 'true'),
   SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
   PAYMENT_WINDOW_SECONDS: z.coerce.number().int().positive().default(120),
+  OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(500),
+  OUTBOX_RELAY_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   LOG_LEVEL: z
     .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
     .default('info'),

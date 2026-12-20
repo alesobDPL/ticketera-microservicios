@@ -8,6 +8,7 @@ import type Redis from 'ioredis';
 import { sql } from 'kysely';
 import { ReservasDatabase } from '../db/database';
 import { REDIS } from '../redis';
+import { RabbitmqHealthIndicator } from './rabbitmq.indicator';
 
 @Injectable()
 export class PostgresHealthIndicator {
@@ -51,6 +52,7 @@ export class HealthController {
     private readonly health: HealthCheckService,
     private readonly postgres: PostgresHealthIndicator,
     private readonly redis: RedisHealthIndicator,
+    private readonly rabbitmq: RabbitmqHealthIndicator,
   ) {}
 
   @Get('live')
@@ -65,6 +67,7 @@ export class HealthController {
     return this.health.check([
       () => this.postgres.check(),
       () => this.redis.check(),
+      () => this.rabbitmq.check(),
     ]);
   }
 }

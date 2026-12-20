@@ -1,8 +1,10 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
+import { createAmqpConnection } from '@ticketera/messaging';
 import { createLoggerParams } from '@ticketera/observability';
-import { LoggerModule } from 'nestjs-pino';
+import type { AmqpConnectionManager } from 'amqp-connection-manager';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { ReservasConfig } from './config';
 import { ReservasDatabase } from './db/database';
 import {
@@ -10,6 +12,12 @@ import {
   PostgresHealthIndicator,
   RedisHealthIndicator,
 } from './health/health.controller';
+import {
+  AMQP_CONNECTION,
+  RabbitmqHealthIndicator,
+} from './health/rabbitmq.indicator';
+import { MessagingRuntime } from './payments/messaging.module';
+import { PaymentResultHandler } from './payments/payment-result.handler';
 import { REDIS, ReservasRedis } from './redis';
 import { ReservationsController } from './reservations/reservations.controller';
 import { ReservationsRepository } from './reservations/reservations.repository';
@@ -24,6 +32,7 @@ import { ExpirySweeper } from './sweep/expiry.sweeper';
   providers: [
     PostgresHealthIndicator,
     RedisHealthIndicator,
+    RabbitmqHealthIndicator,
     AvailabilityCache,
     SeatsRepository,
     ReservationsRepository,
@@ -45,6 +54,7 @@ export class AppModule {
               /^\/availability$/,
               /^\/events\/[^/]+\/seat-states$/,
               /^\/reservations\/active$/,
+              /^\/reservations\/[^/]+$/,
             ],
           }),
         ),
@@ -57,6 +67,60 @@ export class AppModule {
         {
           provide: REDIS,
           useFactory: () => new ReservasRedis(config.REDIS_URL),
+        },
+        {
+          provide: AMQP_CONNECTION,
+          inject: [PinoLogger],
+          useFactory: (logger: PinoLogger) =>
+            config.RABBITMQ_URL
+              ? createAmqpConnection({
+                  url: config.RABBITMQ_URL,
+                  logger: logger.logger,
+                })
+              : null,
+        },
+        {
+          provide: PaymentResultHandler,
+          inject: [
+            ReservationsRepository,
+            SeatsRepository,
+            AvailabilityCache,
+            PinoLogger,
+          ],
+          useFactory: (
+            reservations: ReservationsRepository,
+            seats: SeatsRepository,
+            availability: AvailabilityCache,
+            logger: PinoLogger,
+          ) =>
+            new PaymentResultHandler(
+              reservations,
+              seats,
+              availability,
+              logger.logger,
+            ),
+        },
+        {
+          provide: MessagingRuntime,
+          inject: [
+            ReservasDatabase,
+            AMQP_CONNECTION,
+            PaymentResultHandler,
+            PinoLogger,
+          ],
+          useFactory: (
+            db: ReservasDatabase,
+            connection: AmqpConnectionManager | null,
+            handler: PaymentResultHandler,
+            logger: PinoLogger,
+          ) =>
+            new MessagingRuntime(
+              config,
+              db,
+              connection,
+              handler,
+              logger.logger,
+            ),
         },
         {
           provide: ExpirySweeper,

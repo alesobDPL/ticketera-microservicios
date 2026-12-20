@@ -5,6 +5,8 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { getInstanceId } from '@ticketera/observability';
+import { MESSAGE_TYPES } from '@ticketera/contracts';
+import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
 import { sql } from 'kysely';
 import type { ReservasConfig } from '../config';
 import { ReservasDatabase } from '../db/database';
@@ -79,7 +81,7 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
           trx
             .selectFrom('reservations')
             .select(['id', 'event_id'])
-            .where('status', '=', 'HELD')
+            .where('status', 'in', ['HELD', 'PAYMENT_PENDING'])
             .where('expires_at', '<=', sql<Date>`now()`)
             .$if(deferredIds.length > 0, (query) =>
               query.where('id', '<>', sql<string>`all(${deferredIds}::uuid[])`),
@@ -118,13 +120,14 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
     return { expired, skipped: false };
   }
 
-  private expireReservation(id: string): Promise<string | undefined> {
-    return this.db.transaction().execute(async (trx) => {
+  private async expireReservation(id: string): Promise<string | undefined> {
+    const result = await this.db.transaction().execute(async (trx) => {
       const reservation = await trx
         .selectFrom('reservations')
         .select([
           'event_id',
           'status',
+          'correlation_id',
           sql<boolean>`expires_at <= now()`.as('expired'),
         ])
         .where('id', '=', id)
@@ -134,7 +137,8 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
 
       if (
         !reservation ||
-        reservation.status !== 'HELD' ||
+        (reservation.status !== 'HELD' &&
+          reservation.status !== 'PAYMENT_PENDING') ||
         !reservation.expired
       ) {
         this.logger.debug({
@@ -168,12 +172,30 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
 
       // releaseSeats reutiliza los bloqueos de asiento que ya tiene esta transacción.
       await releaseSeats(trx, id, eventId);
+      const reason =
+        reservation.status === 'HELD' ? 'hold_expired' : 'payment_expired';
       await trx
         .updateTable('reservations')
-        .set({ status: 'EXPIRED' })
+        .set({ status: 'EXPIRED', status_reason: reason })
         .where('id', '=', id)
         .execute();
-      return eventId;
+      const message = buildEnvelope({
+        type: MESSAGE_TYPES.RESERVATION_EXPIRED,
+        correlationId: reservation.correlation_id,
+        payload: { reservationId: id, eventId, reason },
+      });
+      await writeOutbox(trx, message);
+      return { eventId, message };
     });
+    if (result) {
+      const { message } = result;
+      this.logger.log({
+        correlationId: message.correlationId,
+        reservationId: id,
+        messageId: message.messageId,
+        type: message.type,
+      });
+      return result.eventId;
+    }
   }
 }
