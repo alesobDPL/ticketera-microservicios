@@ -41,6 +41,7 @@
 }
 
 .primary,
+.pay,
 .release {
   display: flex;
   align-items: center;
@@ -63,12 +64,19 @@
   color: var(--on-accent);
 }
 
+.pay {
+  border-color: var(--pay-button-bg);
+  background: var(--pay-button-bg);
+  color: var(--pay-button-fg);
+}
+
 .release {
   background: var(--surface);
   color: var(--text);
 }
 
 .primary:disabled,
+.pay:disabled,
 .release:disabled {
   border-color: var(--border);
   background: var(--surface);
@@ -76,7 +84,12 @@
   cursor: default;
 }
 
+.pay:disabled {
+  background: var(--pay-button-bg-disabled);
+}
+
 .primary:focus-visible,
+.pay:focus-visible,
 .release:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);

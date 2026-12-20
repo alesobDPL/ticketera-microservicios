@@ -15,17 +15,18 @@ type PurchaseSummaryProps = {
   error?: string;
 } & (
   | { mode: 'anonymous' | 'choosing'; secondsLeft?: number; onExpire?: () => void }
-  | { mode: 'held'; secondsLeft: number; onExpire: () => void }
+  | { mode: 'held'; secondsLeft: number; onExpire: () => void; paying?: boolean }
 );
 
 export function PurchaseSummary(props: PurchaseSummaryProps) {
   const { seats, priceClp, mode, busy, onPrimary, onRelease, notice, error } = props;
+  const total = formatClp(priceClp * seats.length);
 
   return (
     <section className={styles.summary} aria-label="Resumen de compra">
       <div className={styles.details}>
         <span>{seats.length} {seats.length === 1 ? 'asiento' : 'asientos'}</span>
-        <strong>{formatClp(priceClp * seats.length)}</strong>
+        <strong>{total}</strong>
       </div>
       {seats.length > 0 && (
         <ul className={styles.seats} aria-label="Asientos">
@@ -37,9 +38,20 @@ export function PurchaseSummary(props: PurchaseSummaryProps) {
       {props.mode === 'held' ? (
         <>
           <HoldTimer secondsLeft={props.secondsLeft} onExpire={props.onExpire} />
-          <button type="button" className={styles.release} onClick={onRelease} disabled={busy}>
+          <button
+            type="button"
+            className={styles.pay}
+            onClick={onPrimary}
+            disabled={busy || props.paying}
+            aria-busy={props.paying || undefined}
+          >
+            {props.paying && <span className={styles.spinner} aria-hidden="true" />}
+            Pagar (simulado) · {total}
+          </button>
+          <button type="button" className={styles.release} onClick={onRelease} disabled={busy || props.paying}>
             Soltar asientos
           </button>
+          <p className={styles.notice}>Pago de prueba: no se cobra nada real</p>
         </>
       ) : (
         <button

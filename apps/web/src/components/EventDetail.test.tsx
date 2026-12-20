@@ -1,4 +1,4 @@
-import type { Me, Reservation, SeatMapResponse } from '@ticketera/contracts';
+import { IDEMPOTENCY_KEY_HEADER, type Me, type Reservation, type SeatMapResponse } from '@ticketera/contracts';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { seedEvents } from '../lib/events.fixture';
 import { EventDetail } from './EventDetail';
@@ -14,6 +14,7 @@ const reservation: Reservation = {
   expiresAt: '2027-01-01T00:10:00Z', secondsLeft: 600,
   statusReason: null, paymentRejectionReason: null, confirmedAt: null,
 };
+const payUrl = `/api/reservations/${reservation.id}/pay`;
 const map: SeatMapResponse = {
   eventId: event.id, layout: { rows: ['F'], seatsPerRow: 8, aisleAfter: 4 },
   seats: Array.from({ length: 8 }, (_, index) => ({
@@ -44,6 +45,7 @@ function setup(authenticated = true, initial: Partial<typeof defaultRoutes> = {}
       case `${eventUrl}/seats`: return routes.seats();
       case activeUrl: return routes.active();
       case '/api/reservations': return routes.create();
+      case payUrl: return routes.pay();
       case `/api/reservations/${reservation.id}`: return routes.release();
       default: throw new Error(`Ruta inesperada ${url}`);
     }
@@ -58,13 +60,16 @@ const defaultRoutes = {
   active: () => response(404),
   create: () => response(201, { reservation }),
   release: () => response(204),
+  pay: (): ReturnType<typeof response> | Promise<ReturnType<typeof response>> => response(202, {
+    reservation: { ...reservation, status: 'PAYMENT_PENDING' },
+  }),
 };
 
 function seat(id: string) {
   return screen.getByRole('button', { name: new RegExp(`^Asiento ${id},`) });
 }
 
-async function press(name: string) {
+async function press(name: string | RegExp) {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
 }
 
@@ -73,6 +78,7 @@ async function ready() {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   jest.useFakeTimers();
   jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   request.mockReset();
@@ -93,7 +99,7 @@ it('retoma la reserva activa al abrir y bloquea el plano', async () => {
   expect(seat('F7')).toHaveAccessibleName('Asiento F7, retenido por ti');
   expect(seat('F1')).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByText('Retomaste tu reserva')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /pagar/i })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Pagar \(simulado\)/ })).toBeEnabled();
 });
 
 it('limita a seis los asientos elegidos', async () => {
@@ -244,4 +250,89 @@ it('permite reintentar una carga fallida', async () => {
   routes.seats = () => response(200, map);
   await press('Reintentar');
   expect(seat('F7')).toBeVisible();
+});
+
+const payName = /^Pagar \(simulado\)/;
+const activeHold = () => response(200, { reservation });
+
+it('bloquea ambas acciones durante el pago, el doble clic envía una sola petición y el 202 navega', async () => {
+  let finishPayment!: (value: ReturnType<typeof response>) => void;
+  const pending = new Promise<ReturnType<typeof response>>((resolve) => { finishPayment = resolve; });
+  setup(true, { active: activeHold, pay: () => pending });
+  await ready();
+  const pay = screen.getByRole('button', { name: payName });
+
+  act(() => {
+    fireEvent.click(pay);
+    fireEvent.click(pay);
+  });
+  expect(request.mock.calls.filter(([url]) => url === payUrl)).toHaveLength(1);
+  expect(pay).toBeDisabled();
+  expect(pay).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByRole('button', { name: 'Soltar asientos' })).toBeDisabled();
+  expect(seat('F1')).toHaveAttribute('aria-disabled', 'true');
+
+  await act(async () => { finishPayment(response(202, { reservation: { ...reservation, status: 'PAYMENT_PENDING' } })); });
+  expect(mockPush).toHaveBeenCalledWith(`/reservations/${reservation.id}`);
+});
+
+it('navega sin mostrar un error cuando otra pestaña ya inició el pago', async () => {
+  setup(true, { active: activeHold, pay: () => apiError(409, 'payment_already_started', { status: 'PAYMENT_PENDING' }) });
+  await ready();
+  await press(payName);
+  expect(mockPush).toHaveBeenCalledWith(`/reservations/${reservation.id}`);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('muestra el estado Venció después del 409 de pago', async () => {
+  const routes = setup(true, { active: activeHold });
+  routes.pay = () => {
+    routes.active = () => response(404);
+    return apiError(409, 'reservation_expired', { status: 'EXPIRED' });
+  };
+  await ready();
+  await press(payName);
+  expect(screen.getByText('Tu reserva venció')).toBeVisible();
+  expect(screen.queryByRole('button', { name: payName })).not.toBeInTheDocument();
+  await press('Elegir de nuevo');
+  expect(seat('F1')).toBeEnabled();
+});
+
+it.each([429, 503, 'sin conexión'])('ofrece reintentar el pago con la misma clave ante %s', async (failure) => {
+  const routes = setup(true, { active: activeHold, pay: () => {
+    if (failure === 'sin conexión') throw new TypeError('Sin red');
+    return failure === 429
+      ? apiError(429, 'rate_limited', { retryAfterSeconds: 12 })
+      : apiError(503, 'reservations_unavailable');
+  } });
+  await ready();
+  await press(payName);
+  expect(screen.getByRole('alert')).toBeVisible();
+  if (failure === 429) expect(screen.getByRole('alert')).toHaveTextContent('Demasiados intentos. Prueba de nuevo en 12 s');
+  if (failure === 'sin conexión') expect(screen.getByRole('alert')).toHaveTextContent('Sin conexión.');
+
+  routes.pay = defaultRoutes.pay;
+  await press('Reintentar');
+  const payments = request.mock.calls.filter(([url]) => url === payUrl);
+  expect(payments).toHaveLength(2);
+  const key = sessionStorage.getItem(`ticketera:pay-key:${reservation.id}`);
+  expect(key).toBeTruthy();
+  for (const [, init] of payments) expect(init.headers[IDEMPOTENCY_KEY_HEADER]).toBe(key);
+  expect(mockPush).toHaveBeenCalledWith(`/reservations/${reservation.id}`);
+});
+
+it.each([false, true])('muestra el pago en curso con el plano bloqueado (por sondeo: %s)', async (poll) => {
+  const pending = () => response(200, { reservation: { ...reservation, status: 'PAYMENT_PENDING' } });
+  const routes = setup(true, { active: poll ? activeHold : pending });
+  await ready();
+  if (poll) {
+    routes.active = pending;
+    await act(() => jest.advanceTimersByTimeAsync(2_000));
+  }
+  expect(screen.getByText('Tienes un pago en curso')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Ver estado del pago' })).toHaveAttribute('href', `/reservations/${reservation.id}`);
+  expect(screen.queryByRole('region', { name: 'Resumen de compra' })).not.toBeInTheDocument();
+  expect(seat('F1')).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(seat('F1'));
+  expect(seat('F1')).toHaveAttribute('aria-pressed', 'false');
 });

@@ -40,6 +40,14 @@
   --radius-featured: 16px;
   --radius-chip: 999px;
   --motion-duration: 200ms;
+
+  --pay-button-bg: var(--accent);
+  --pay-button-fg: var(--on-accent);
+  --pay-button-bg-disabled: var(--surface);
+  --payment-processing-fg: var(--text);
+  --payment-ok-fg: var(--accent);
+  --payment-rejected-fg: var(--danger-text);
+  --payment-expired-fg: var(--warning-text);
 }
 
 * {

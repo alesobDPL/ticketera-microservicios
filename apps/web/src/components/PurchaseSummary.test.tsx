@@ -39,15 +39,16 @@ it('deshabilita la acción sin asientos y muestra un spinner mientras retiene', 
   expect(action.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
 });
 
-it('muestra el temporizador y permite soltar la retención', () => {
+it('muestra el temporizador y pagar como acción principal antes de soltar la retención', () => {
   const onRelease = jest.fn();
+  const onPrimary = jest.fn();
   render(
     <PurchaseSummary
       seats={seats}
       priceClp={18_000}
       mode="held"
       busy={false}
-      onPrimary={jest.fn()}
+      onPrimary={onPrimary}
       onRelease={onRelease}
       secondsLeft={125}
       onExpire={jest.fn()}
@@ -59,9 +60,34 @@ it('muestra el temporizador y permite soltar la retención', () => {
   expect(screen.getByText('02:05')).toBeVisible();
   expect(screen.getByText('Retomaste tu reserva')).toBeVisible();
   expect(screen.getByText('Esos asientos ya no están disponibles')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /pagar/i })).not.toBeInTheDocument();
+  const pay = screen.getByRole('button', { name: 'Pagar (simulado) · $54.000' });
   const release = screen.getByRole('button', { name: 'Soltar asientos' });
-  expect(screen.getAllByRole('button')).toEqual([release]);
+  expect(screen.getAllByRole('button')).toEqual([pay, release]);
+  expect(screen.getByText('Pago de prueba: no se cobra nada real')).toBeVisible();
+  fireEvent.click(pay);
+  expect(onPrimary).toHaveBeenCalledTimes(1);
   fireEvent.click(release);
   expect(onRelease).toHaveBeenCalledTimes(1);
+});
+
+it('al pagar deshabilita los dos botones y muestra el spinner con aria-busy', () => {
+  render(
+    <PurchaseSummary
+      seats={seats}
+      priceClp={18_000}
+      mode="held"
+      busy
+      paying
+      onPrimary={jest.fn()}
+      onRelease={jest.fn()}
+      secondsLeft={125}
+      onExpire={jest.fn()}
+    />,
+  );
+
+  const pay = screen.getByRole('button', { name: 'Pagar (simulado) · $54.000' });
+  expect(pay).toBeDisabled();
+  expect(pay).toHaveAttribute('aria-busy', 'true');
+  expect(pay.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Soltar asientos' })).toBeDisabled();
 });

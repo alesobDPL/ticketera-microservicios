@@ -51,11 +51,19 @@
   min-inline-size: 0;
 }
 
-.expired {
+.expired,
+.paymentPending {
   padding: var(--space-16);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface-sunken);
+}
+
+.paymentLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: calc(var(--space-40) + var(--space-4));
+  color: var(--text);
 }
 
 .chooseAgain {

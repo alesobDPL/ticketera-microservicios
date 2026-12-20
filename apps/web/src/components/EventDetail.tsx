@@ -1,13 +1,14 @@
 'use client';
 
 import {
-  ApiErrorSchema, MAX_SEATS_PER_HOLD, type EventSummary, type Reservation, type SeatMapResponse,
+  ApiErrorSchema, ERROR_CODES, MAX_SEATS_PER_HOLD, type EventSummary, type Reservation, type SeatMapResponse,
 } from '@ticketera/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatEventDate } from '../lib/format';
-import { createHold, fetchActiveHold, fetchEvent, fetchSeatMap, releaseHold } from '../lib/reservations';
+import { getPaymentKey } from '../lib/payment-key';
+import { createHold, fetchActiveHold, fetchEvent, fetchSeatMap, payReservation, releaseHold } from '../lib/reservations';
 import { enterAsGuest } from '../lib/session';
 import { usePolling } from '../lib/use-polling';
 import { HoldTimer } from './HoldTimer';
@@ -43,7 +44,7 @@ function applyMap(plan: PlanState, map: SeatMapResponse): PlanState {
 
 function applyHold(plan: PlanState, hold: Reservation | null): PlanState {
   if (hold) {
-    if (plan.hold?.id === hold.id) return plan;
+    if (plan.hold?.id === hold.id && plan.hold.status === hold.status) return plan;
     return { ...plan, hold, selected: [], expired: false, notice: 'Retomaste tu reserva', conflict: undefined };
   }
   if (!plan.hold) return plan;
@@ -75,7 +76,8 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
   const [holdLoadError, setHoldLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string>();
+  const [paying, setPaying] = useState(false);
+  const [actionError, setActionError] = useState<{ message: string; paymentReservationId?: string }>();
   const [limit, setLimit] = useState(false);
   const [timerVersion, setTimerVersion] = useState(0);
   const revision = useRef(0);
@@ -208,11 +210,12 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
     }
   }
 
-  async function perform(action: () => Promise<void>, fallback: string) {
+  async function perform(action: () => Promise<void>, fallback: string, paymentReservationId?: string) {
     if (working.current || redirected.current) return;
     working.current = true;
     revision.current += 1;
     setBusy(true);
+    setPaying(Boolean(paymentReservationId));
     setActionError(undefined);
     try {
       await action();
@@ -220,10 +223,14 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
       if (redirectIfUnauthorized(error)) return;
       const parsed = ApiErrorSchema.safeParse(error);
       const seconds = parsed.success ? parsed.data.error.retryAfterSeconds : undefined;
-      setActionError(seconds === undefined ? fallback : `Demasiados intentos. Prueba de nuevo en ${seconds} s`);
+      let message = fallback;
+      if (seconds !== undefined) message = `Demasiados intentos. Prueba de nuevo en ${seconds} s`;
+      else if (paymentReservationId && error instanceof TypeError) message = 'Sin conexión.';
+      setActionError({ message, paymentReservationId });
     } finally {
       working.current = false;
       setBusy(false);
+      setPaying(false);
     }
   }
 
@@ -264,7 +271,7 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
   }
 
   function release() {
-    if (!hold) return;
+    if (hold?.status !== 'HELD') return;
     void perform(async () => {
       await releaseHold(hold.id);
       setPlan((current) => ({ ...current, hold: null, selected: [], notice: 'Soltaste tus asientos' }));
@@ -272,12 +279,34 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
     }, 'No pudimos soltar los asientos. Prueba de nuevo.');
   }
 
+  function pay() {
+    if (hold?.status !== 'HELD') return;
+    const id = hold.id;
+    void perform(async () => {
+      try {
+        await payReservation(id, getPaymentKey(id));
+      } catch (error) {
+        const parsed = ApiErrorSchema.safeParse(error);
+        const httpStatus = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+        const code = parsed.success ? parsed.data.error.code : undefined;
+        if (httpStatus === ERROR_CODES.reservation_expired.status && code === 'reservation_expired') {
+          setPlan((current) => applyHold(current, null));
+          await refreshMap();
+          return;
+        }
+        if (httpStatus !== ERROR_CODES.payment_already_started.status || code !== 'payment_already_started') throw error;
+      }
+      redirected.current = true;
+      push(`/reservations/${encodeURIComponent(id)}`);
+    }, 'No pudimos iniciar el pago. Prueba de nuevo.', id);
+  }
+
   function confirmExpiry() {
     if (!hold || working.current || redirected.current) return;
     const version = ++revision.current;
     void fetchActiveHold(eventId).then((active) => {
       if (revision.current !== version) return;
-      if (active?.id === hold.id && active.secondsLeft > 0) {
+      if (active?.id === hold.id && active.status === 'HELD' && active.secondsLeft > 0) {
         setPlan((current) => ({ ...current, hold: active }));
         setTimerVersion((current) => current + 1);
       } else {
@@ -326,7 +355,9 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
           <SeatMap map={map} selected={selected} mine={hold?.seats.map(({ seatId }) => seatId) ?? []} locked={locked} onToggle={toggle} />
         </section>
         <div className={styles.purchase} ref={summary}>
-          {actionError && <InlineError message={actionError} />}
+          {actionError && (!actionError.paymentReservationId || (hold?.status === 'HELD' && hold.id === actionError.paymentReservationId)) && (
+            <InlineError message={actionError.message} onRetry={actionError.paymentReservationId ? pay : undefined} />
+          )}
           {expired ? (
             <section className={styles.expired} aria-label="Resumen de compra">
               <HoldTimer secondsLeft={0} onExpire={ignoreExpiry} />
@@ -335,8 +366,13 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
                 setActionError(undefined);
               }}>Elegir de nuevo</button>
             </section>
+          ) : hold?.status === 'PAYMENT_PENDING' ? (
+            <section className={styles.paymentPending}>
+              <p aria-live="polite">Tienes un pago en curso</p>
+              <Link className={styles.paymentLink} href={`/reservations/${encodeURIComponent(hold.id)}`}>Ver estado del pago</Link>
+            </section>
           ) : hold ? (
-            <PurchaseSummary key={`${hold.id}-${timerVersion}`} {...summaryProps} mode="held" secondsLeft={hold.secondsLeft} onExpire={confirmExpiry} />
+            <PurchaseSummary key={`${hold.id}-${timerVersion}`} {...summaryProps} mode="held" paying={paying} onPrimary={pay} secondsLeft={hold.secondsLeft} onExpire={confirmExpiry} />
           ) : (
             <PurchaseSummary {...summaryProps} mode={userId ? 'choosing' : 'anonymous'} />
           )}
