@@ -6,6 +6,7 @@ import {
   IdempotencyKeySchema,
   InternalCreateHoldRequestSchema,
   InternalPayRequestSchema,
+  RefundStatusSchema,
   ReservationSchema,
   ReservationStatusSchema,
 } from '../src';
@@ -25,6 +26,7 @@ const reservation = {
   ...legacyReservation,
   statusReason: null,
   paymentRejectionReason: null,
+  refundStatus: null,
   confirmedAt: null,
 };
 
@@ -78,13 +80,30 @@ test('acepta una reserva válida', () => {
   expect(ReservationSchema.parse(reservation)).toEqual(reservation);
 });
 
-test('completa con null los campos de F3 ausentes en una reserva', () => {
+test('completa con null los campos de F3 y F4 ausentes en una reserva', () => {
   expect(ReservationSchema.parse(legacyReservation)).toEqual({
     ...legacyReservation,
     statusReason: null,
     paymentRejectionReason: null,
+    refundStatus: null,
     confirmedAt: null,
   });
+});
+
+test.each(['requested', 'done'])('acepta el estado de reembolso %s', (refundStatus) => {
+  expect(RefundStatusSchema.parse(refundStatus)).toBe(refundStatus);
+  expect(ReservationSchema.parse({ ...reservation, refundStatus })).toEqual({
+    ...reservation,
+    refundStatus,
+  });
+});
+
+test('rechaza un estado de reembolso desconocido', () => {
+  expect(ReservationSchema.safeParse({ ...reservation, refundStatus: 'pending' }).success).toBe(false);
+});
+
+test('el enum de reembolso rechaza null', () => {
+  expect(RefundStatusSchema.safeParse(null).success).toBe(false);
 });
 
 test.each([

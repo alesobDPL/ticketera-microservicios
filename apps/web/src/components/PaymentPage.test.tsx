@@ -10,6 +10,7 @@ const reservation: Reservation = {
   seats: [{ seatId: 'F7', label: 'F7' }, { seatId: 'F8', label: 'F8' }],
   totalClp: event.priceClp * 2, expiresAt: '2027-01-01T00:02:00Z', secondsLeft: 120,
   statusReason: null, paymentRejectionReason: null, confirmedAt: null,
+  refundStatus: null,
 };
 const reservationUrl = `/api/reservations/${reservation.id}`;
 const eventUrl = `/api/events/${event.id}`;
