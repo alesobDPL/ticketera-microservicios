@@ -1,0 +1,123 @@
+'use client';
+
+import { ApiErrorSchema, type EventSummary, type Reservation } from '@ticketera/contracts';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatClp, formatEventDate } from '../lib/format';
+import { fetchEvent, fetchReservation } from '../lib/reservations';
+import { usePolling } from '../lib/use-polling';
+import { InlineError } from './InlineError';
+import { PaymentStatus } from './PaymentStatus';
+import { Skeleton } from './Skeleton';
+import styles from './PaymentPage.module.css';
+
+type PaymentData =
+  | { reservation: Reservation; event: EventSummary }
+  | { reservation: null; event: null };
+
+async function readPayment(id: string, event?: EventSummary | null): Promise<PaymentData> {
+  const reservation = await fetchReservation(id);
+  if (!reservation) return { reservation: null, event: null };
+  const details = event?.id === reservation.eventId ? event : await fetchEvent(reservation.eventId);
+  return { reservation, event: details };
+}
+
+function isUnauthorized(error: unknown) {
+  if (typeof error === 'object' && error !== null && 'status' in error) return error.status === 401;
+  const parsed = ApiErrorSchema.safeParse(error);
+  return parsed.success && parsed.data.error.code === 'unauthorized';
+}
+
+export function PaymentPage({ reservationId }: { reservationId: string }) {
+  const { push } = useRouter();
+  const next = `/reservations/${encodeURIComponent(encodeURIComponent(reservationId))}`;
+  const [payment, setPayment] = useState<PaymentData>();
+  const [initialComplete, setInitialComplete] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const [delayed, setDelayed] = useState(false);
+  const redirected = useRef(false);
+  const processing = payment?.reservation?.status === 'PAYMENT_PENDING';
+
+  const redirectIfUnauthorized = useCallback((error: unknown) => {
+    if (!isUnauthorized(error)) return false;
+    if (!redirected.current) {
+      redirected.current = true;
+      setRedirecting(true);
+      push(`/login?motivo=sesion&next=${next}`);
+    }
+    return true;
+  }, [next, push]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const result = await readPayment(reservationId);
+        if (!cancelled) setPayment(result);
+      } catch (error) {
+        if (!cancelled) redirectIfUnauthorized(error);
+      } finally {
+        if (!cancelled) setInitialComplete(true);
+      }
+    }
+
+    void load();
+    return () => { cancelled = true; };
+  }, [reservationId, redirectIfUnauthorized]);
+
+  const { failures } = usePolling(async () => {
+    try {
+      setPayment(await readPayment(reservationId, payment?.event));
+    } catch (error) {
+      if (!redirectIfUnauthorized(error)) throw error;
+    }
+  }, {
+    intervalMs: 1000,
+    enabled: initialComplete && !redirecting && (payment === undefined || processing),
+  });
+
+  useEffect(() => {
+    if (!processing) return;
+    const timer = window.setTimeout(() => setDelayed(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [processing]);
+
+  const connection = failures >= 2 && <InlineError message="Sin conexión. Reintentando…" />;
+
+  return (
+    <main className={styles.main} aria-busy={!payment}>
+      {payment === undefined ? (
+        <>
+          <Skeleton variant="default" />
+          {connection}
+        </>
+      ) : (
+        <article className={styles.card}>
+          {payment.event && (
+            <header className={styles.header}>
+              <h1>{payment.event.name}</h1>
+              <p>{formatEventDate(payment.event.startsAt)}</p>
+            </header>
+          )}
+          <PaymentStatus reservation={payment.reservation} delayed={processing && delayed} />
+          {connection}
+          {payment.reservation && (
+            <section className={styles.summary} aria-label="Resumen de compra">
+              <dl>
+                <div>
+                  <dt>Asientos</dt>
+                  <dd>{payment.reservation.seats.map(({ label }) => label).join(', ')}</dd>
+                </div>
+                <div>
+                  <dt>{payment.reservation.status === 'CONFIRMED' ? 'Total pagado' : 'Total'}</dt>
+                  <dd>{formatClp(payment.reservation.totalClp)}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
+        </article>
+      )}
+    </main>
+  );
+}
