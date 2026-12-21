@@ -54,6 +54,7 @@ export const ERROR_CODES = {
   },
   event_not_found: { status: 404, message: 'No encontramos el evento.' },
   reservation_not_found: { status: 404, message: 'No encontramos la reserva.' },
+  ticket_not_found: { status: 404, message: 'No encontramos la entrada.' },
   not_found: { status: 404, message: 'No encontramos lo que buscas.' },
   seats_unavailable: {
     status: 409,
@@ -82,6 +83,10 @@ export const ERROR_CODES = {
   reservations_unavailable: {
     status: 503,
     message: 'Las reservas no están disponibles. Prueba de nuevo.',
+  },
+  tickets_unavailable: {
+    status: 503,
+    message: 'No pudimos cargar tus entradas. Prueba de nuevo.',
   },
 } as const;
 

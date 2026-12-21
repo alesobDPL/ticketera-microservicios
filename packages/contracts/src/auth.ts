@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const SESSION_COOKIE = 'ticketera_session';
 export const INTERNAL_USER_HEADER = 'x-user-id';
+export const INTERNAL_USER_EMAIL_HEADER = 'x-user-email';
 
 export const UserTypeSchema = z.enum(['fixed', 'guest']);
 

@@ -1,4 +1,10 @@
-import { MESSAGE_TYPES, MessageSchemas } from '../src';
+import {
+  MESSAGE_TYPES,
+  MessageSchemas,
+  ReservationConfirmedPayloadSchema,
+  ReservationDemoExpiredPayloadSchema,
+  ReservationDemoExpiredSchema,
+} from '../src';
 
 const reservationId = 'c427a836-9eac-4db4-9814-bf1b75dea715';
 const eventId = '3f1c2a9e-8b4d-4e6f-a1c3-5d7e9f0b2a11';
@@ -45,9 +51,13 @@ const validMessages = [
     type: 'reservation.expired',
     payload: { reservationId, eventId, reason: 'payment_expired' },
   },
+  {
+    type: 'reservation.demo_expired',
+    payload: { reservationId },
+  },
 ] as const;
 
-test('el catálogo contiene los seis tipos de F3', () => {
+test('el catálogo contiene los seis tipos de F3 y reservation.demo_expired', () => {
   expect(Object.values(MESSAGE_TYPES).sort()).toEqual(
     validMessages.map(({ type }) => type).sort(),
   );
@@ -57,6 +67,36 @@ test.each(validMessages)('acepta un sobre de $type', (message) => {
   const input = { ...envelope, ...message };
   expect(MessageSchemas[message.type].parse(input)).toEqual(input);
 });
+
+test('reservation.confirmed conserva su payload sin userId', () => {
+  expect(ReservationConfirmedPayloadSchema.keyof().options).toEqual([
+    'reservationId',
+    'buyer',
+    'event',
+    'seats',
+    'totalClp',
+    'confirmedAt',
+  ]);
+});
+
+test('exporta los esquemas de reservation.demo_expired', () => {
+  expect(MESSAGE_TYPES.RESERVATION_DEMO_EXPIRED).toBe('reservation.demo_expired');
+  expect(ReservationDemoExpiredPayloadSchema.parse({ reservationId })).toEqual({ reservationId });
+  expect(MessageSchemas['reservation.demo_expired']).toBe(ReservationDemoExpiredSchema);
+});
+
+test.each([{}, { reservationId: 'no-es-un-uuid' }])(
+  'rechaza reservation.demo_expired con payload %j',
+  (payload) => {
+    expect(
+      MessageSchemas['reservation.demo_expired'].safeParse({
+        ...envelope,
+        type: 'reservation.demo_expired',
+        payload,
+      }).success,
+    ).toBe(false);
+  },
+);
 
 test('rechaza un sobre con un tipo distinto al de su esquema', () => {
   const input = { ...envelope, type: 'payment.approved', payload: chargePayload };
