@@ -108,8 +108,11 @@ describe('Runtime de mensajería', () => {
       await runtime.stop();
       runtime = undefined;
       expect(connection.isConnected()).toBe(false);
-      expect((await publisher.checkQueue('pagos.commands')).consumerCount).toBe(0);
-      expect((await publisher.checkQueue('reservas.events')).consumerCount).toBe(0);
+      await eventually(async () => {
+        const payments = await publisher.checkQueue('pagos.commands');
+        const reservations = await publisher.checkQueue('reservas.events');
+        return payments.consumerCount === 0 && reservations.consumerCount === 0;
+      }, 'la baja de ambos consumidores en RabbitMQ');
     } finally {
       await connection.close();
     }
