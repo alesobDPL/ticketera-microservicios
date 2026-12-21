@@ -13,9 +13,10 @@ interface ConsumerOptions<DB extends MessagingDatabase> {
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
 }
 
-type Handler<DB extends MessagingDatabase> = (trx: Transaction<DB>, envelope: F3Message) => Promise<void>;
+export type AfterCommit = () => Promise<void>;
+type Handler<DB extends MessagingDatabase> = (trx: Transaction<DB>, envelope: F3Message) => Promise<void | AfterCommit>;
 type BeginResult<Result> = { done: Result } | { retry: unknown };
-type Outcome = { duplicate: boolean } | { retry: unknown };
+type Outcome = { duplicate: boolean; afterCommit?: void | AfterCommit } | { retry: unknown };
 
 async function registerMessage<DB extends MessagingDatabase>(trx: Transaction<DB>, envelope: F3Message): Promise<boolean> {
   const inserted = await sql`
@@ -66,7 +67,15 @@ async function processDelivery(
     return;
   }
 
-  if (outcome.duplicate) logger.info(context, 'duplicado ignorado');
+  if (outcome.duplicate) {
+    logger.info(context, 'duplicado ignorado');
+  } else if (outcome.afterCommit) {
+    try {
+      await outcome.afterCommit();
+    } catch (err) {
+      logger.warn({ ...context, err }, 'Falló el efecto posterior al commit');
+    }
+  }
   channel.ack(message);
 }
 
@@ -98,15 +107,15 @@ export function createIdempotentConsumer<DB extends MessagingDatabase>(
   const { db, handle } = options;
   return createConsumer(options, (envelope) => db.transaction().execute(async (trx) => {
     if (!await registerMessage(trx, envelope)) return { duplicate: true };
-    await handle(trx, envelope);
-    return { duplicate: false };
+    const afterCommit = await handle(trx, envelope);
+    return { duplicate: false, afterCommit };
   }));
 }
 
 export function createTwoPhaseConsumer<DB extends MessagingDatabase, Result>(
   options: ConsumerOptions<DB> & {
     begin: (envelope: F3Message) => Promise<BeginResult<Result>>;
-    finish: (trx: Transaction<DB>, envelope: F3Message, result: Result) => Promise<void>;
+    finish: (trx: Transaction<DB>, envelope: F3Message, result: Result) => Promise<void | AfterCommit>;
   },
 ): ChannelWrapper {
   const { db, begin, finish } = options;
@@ -121,8 +130,8 @@ export function createTwoPhaseConsumer<DB extends MessagingDatabase, Result>(
 
     return db.transaction().execute(async (trx) => {
       if (!await registerMessage(trx, envelope)) return { duplicate: true };
-      await finish(trx, envelope, result.done);
-      return { duplicate: false };
+      const afterCommit = await finish(trx, envelope, result.done);
+      return { duplicate: false, afterCommit };
     });
   });
 }
