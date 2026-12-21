@@ -8,9 +8,10 @@ import { assertTicketeraExchange, TICKETERA_EXCHANGE } from './topology';
 interface OutboxRelayOptions {
   db: Kysely<MessagingDatabase>;
   connection: AmqpConnectionManager;
-  logger: Pick<Logger, 'warn'>;
+  logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   intervalMs: number;
-  batchSize: number;
+  batchSize?: number;
+  maxAttempts?: number;
 }
 
 export class OutboxRelay {
@@ -47,35 +48,52 @@ export class OutboxRelay {
   }
 
   private async publishBatch(): Promise<void> {
-    const { db, batchSize, logger } = this.options;
+    const { db, connection, batchSize = 100, maxAttempts = 10, logger } = this.options;
+    if (!connection.isConnected()) {
+      logger.warn('Se omitió la tanda del outbox porque RabbitMQ no está conectado');
+      return;
+    }
+
     await db.transaction().execute(async (trx) => {
       const rows = await trx.selectFrom('outbox').selectAll()
         .where('published_at', 'is', null)
+        .where('attempts', '<', maxAttempts)
         .orderBy('created_at')
         .limit(batchSize)
         .forUpdate()
         .skipLocked()
         .execute();
 
-      for (const row of rows) {
-        const { correlationId } = row.payload as MessageEnvelope<string, unknown>;
-        try {
-          await this.publish(row, correlationId);
-        } catch (err) {
-          logger.warn({ err, messageId: row.id, correlationId }, 'No se pudo publicar el mensaje del outbox');
-          await trx.updateTable('outbox')
-            .set(({ eb, ref }) => ({ attempts: eb(ref('attempts'), '+', 1) }))
-            .where('id', '=', row.id).execute();
+      const results = await Promise.allSettled(rows.map((row) => this.publish(row)));
+      const confirmed: string[] = [];
+      for (const [index, row] of rows.entries()) {
+        const result = results[index];
+        if (result.status === 'fulfilled') {
+          confirmed.push(row.id);
           continue;
         }
-        await trx.updateTable('outbox').set({ published_at: new Date() })
+
+        const { correlationId } = row.payload as MessageEnvelope<string, unknown>;
+        const context = { err: result.reason, messageId: row.id, correlationId };
+        await trx.updateTable('outbox')
+          .set(({ eb, ref }) => ({ attempts: eb(ref('attempts'), '+', 1) }))
           .where('id', '=', row.id).execute();
+        if (row.attempts + 1 >= maxAttempts) {
+          logger.error(context, 'Mensaje del outbox apartado');
+        } else {
+          logger.warn(context, 'No se pudo publicar el mensaje del outbox');
+        }
+      }
+      if (confirmed.length) {
+        await trx.updateTable('outbox').set({ published_at: new Date() })
+          .where('id', 'in', confirmed).execute();
       }
     });
   }
 
-  private async publish(row: Selectable<OutboxTable>, correlationId: string): Promise<void> {
+  private async publish(row: Selectable<OutboxTable>): Promise<void> {
     if (!this.options.connection.isConnected()) throw new Error('RabbitMQ no está conectado');
+    const { correlationId, payload } = row.payload as MessageEnvelope<string, { reservationId?: string }>;
     await this.publisher.publish(TICKETERA_EXCHANGE, row.routing_key, Buffer.from(JSON.stringify(row.payload)), {
       persistent: true,
       contentType: 'application/json',
@@ -83,5 +101,8 @@ export class OutboxRelay {
       type: row.type,
       headers: { 'message-id': row.id, type: row.type, 'x-correlation-id': correlationId },
     });
+    this.options.logger.info({
+      messageId: row.id, type: row.type, correlationId, reservationId: payload?.reservationId,
+    }, 'Mensaje publicado');
   }
 }
