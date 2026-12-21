@@ -1,8 +1,11 @@
 import {
   ApiErrorSchema,
   CatalogEventListSchema,
+  ERROR_CODES,
   EventListResponseSchema,
   EventSummarySchema,
+  INTERNAL_USER_EMAIL_HEADER,
+  INTERNAL_USER_HEADER,
 } from '../src';
 
 const event = {
@@ -47,4 +50,20 @@ test('acepta un error de la API', () => {
     error: { code: 'catalog_unavailable', message: 'Catálogo no disponible' },
   };
   expect(ApiErrorSchema.parse(response)).toEqual(response);
+});
+
+test('publica los códigos de error de entradas con su estado y mensaje', () => {
+  expect(ERROR_CODES.ticket_not_found).toEqual({
+    status: 404,
+    message: 'No encontramos la entrada.',
+  });
+  expect(ERROR_CODES.tickets_unavailable).toEqual({
+    status: 503,
+    message: 'No pudimos cargar tus entradas. Prueba de nuevo.',
+  });
+});
+
+test('exporta la cabecera interna de correo y conserva la de usuario', () => {
+  expect(INTERNAL_USER_EMAIL_HEADER).toBe('x-user-email');
+  expect(INTERNAL_USER_HEADER).toBe('x-user-id');
 });

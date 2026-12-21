@@ -16,6 +16,7 @@ export const MESSAGE_TYPES = {
   RESERVATION_CONFIRMED: 'reservation.confirmed',
   RESERVATION_CANCELLED: 'reservation.cancelled',
   RESERVATION_EXPIRED: 'reservation.expired',
+  RESERVATION_DEMO_EXPIRED: 'reservation.demo_expired',
 } as const;
 
 export const PaymentsChargePayloadSchema = z.object({
@@ -54,6 +55,8 @@ export const ReservationCancelledPayloadSchema = z.object({
 
 export const ReservationExpiredPayloadSchema = ReservationCancelledPayloadSchema;
 
+export const ReservationDemoExpiredPayloadSchema = z.object({ reservationId: z.uuid() });
+
 export const PaymentsChargeSchema = envelopeSchema(
   MESSAGE_TYPES.PAYMENTS_CHARGE,
   PaymentsChargePayloadSchema,
@@ -78,6 +81,10 @@ export const ReservationExpiredSchema = envelopeSchema(
   MESSAGE_TYPES.RESERVATION_EXPIRED,
   ReservationExpiredPayloadSchema,
 );
+export const ReservationDemoExpiredSchema = envelopeSchema(
+  MESSAGE_TYPES.RESERVATION_DEMO_EXPIRED,
+  ReservationDemoExpiredPayloadSchema,
+);
 
 export const MessageSchemas = {
   [MESSAGE_TYPES.PAYMENTS_CHARGE]: PaymentsChargeSchema,
@@ -86,6 +93,7 @@ export const MessageSchemas = {
   [MESSAGE_TYPES.RESERVATION_CONFIRMED]: ReservationConfirmedSchema,
   [MESSAGE_TYPES.RESERVATION_CANCELLED]: ReservationCancelledSchema,
   [MESSAGE_TYPES.RESERVATION_EXPIRED]: ReservationExpiredSchema,
+  [MESSAGE_TYPES.RESERVATION_DEMO_EXPIRED]: ReservationDemoExpiredSchema,
 } as const;
 
 export type MessageType = keyof typeof MessageSchemas;
