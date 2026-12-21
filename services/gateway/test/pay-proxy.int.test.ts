@@ -50,6 +50,7 @@ const reservation = {
     expiresAt: '2028-01-01T20:10:00-03:00',
     statusReason: null,
     paymentRejectionReason: null,
+    refundStatus: null,
     confirmedAt: null,
     secondsLeft: 600,
   },

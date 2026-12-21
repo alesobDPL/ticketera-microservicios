@@ -8,6 +8,7 @@ const reservation = {
   seats: [{ seatId: 'F7', label: 'F7' }], totalClp: event.priceClp,
   expiresAt: '2027-01-01T00:10:00Z', secondsLeft: 600,
   statusReason: null, paymentRejectionReason: null, confirmedAt: null,
+  refundStatus: null,
 };
 const map = { eventId: event.id, layout: { rows: ['F'], seatsPerRow: 8, aisleAfter: 4 }, seats: [] };
 const request = jest.fn();

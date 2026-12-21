@@ -3,6 +3,7 @@ import { MESSAGE_TYPES, MessageSchemas } from '../src';
 const reservationId = 'c427a836-9eac-4db4-9814-bf1b75dea715';
 const eventId = '3f1c2a9e-8b4d-4e6f-a1c3-5d7e9f0b2a11';
 const chargeId = 'f348325e-6e3e-438e-94bb-b53fd9bb91a6';
+const refundId = 'd630ce34-91a4-431b-9868-f627f1984e14';
 const chargePayload = {
   reservationId,
   userId: 'd630ce34-91a4-431b-9868-f627f1984e14',
@@ -18,6 +19,7 @@ const envelope = {
 
 const validMessages = [
   { type: 'payments.charge', payload: chargePayload },
+  { type: 'payments.refund', payload: { reservationId } },
   {
     type: 'payment.approved',
     payload: { reservationId, chargeId, providerChargeId: 'provider-123' },
@@ -26,6 +28,7 @@ const validMessages = [
     type: 'payment.rejected',
     payload: { reservationId, chargeId, reason: 'gateway_error' },
   },
+  { type: 'payment.refunded', payload: { reservationId, refundId } },
   {
     type: 'reservation.confirmed',
     payload: {
@@ -47,10 +50,21 @@ const validMessages = [
   },
 ] as const;
 
-test('el catálogo contiene los seis tipos de F3', () => {
+test('el catálogo contiene los ocho tipos de F3 y F4', () => {
   expect(Object.values(MESSAGE_TYPES).sort()).toEqual(
     validMessages.map(({ type }) => type).sort(),
   );
+});
+
+test.each([
+  { type: 'payments.refund', payload: {} },
+  { type: 'payments.refund', payload: { reservationId: 'invalid' } },
+  { type: 'payment.refunded', payload: { refundId } },
+  { type: 'payment.refunded', payload: { reservationId: 'invalid', refundId } },
+  { type: 'payment.refunded', payload: { reservationId, refundId: 'invalid' } },
+  { type: 'payment.refunded', payload: { reservationId } },
+] as const)('rechaza un payload inválido de $type con $payload', (message) => {
+  expect(MessageSchemas[message.type].safeParse({ ...envelope, ...message }).success).toBe(false);
 });
 
 test.each(validMessages)('acepta un sobre de $type', (message) => {

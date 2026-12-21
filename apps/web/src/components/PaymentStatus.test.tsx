@@ -12,6 +12,7 @@ const reservation: Reservation = {
   secondsLeft: 120,
   statusReason: null,
   paymentRejectionReason: null,
+  refundStatus: null,
   confirmedAt: null,
 };
 

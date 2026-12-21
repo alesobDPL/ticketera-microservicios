@@ -15,6 +15,7 @@ const reservationColumns = [
   'expires_at as expiresAt',
   'status_reason as statusReason',
   'payment_rejection_reason as paymentRejectionReason',
+  'refund_status as refundStatus',
   'confirmed_at as confirmedAt',
   sql<number>`case when status in ('HELD', 'PAYMENT_PENDING')
       then greatest(0, floor(extract(epoch from expires_at - now())))::int
