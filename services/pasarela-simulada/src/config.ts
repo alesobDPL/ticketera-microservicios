@@ -5,13 +5,22 @@ const configSchema = z.object({
   LOG_LEVEL: z
     .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
     .default('info'),
+  SLOW_ATTEMPT_DELAY_MS: z.coerce.number().int().positive().default(3000),
+  SLOW_APPROVE_DELAY_MS: z.coerce.number().int().positive().default(1500),
+  SLOW_FAILING_ATTEMPTS: z.coerce.number().int().positive().default(2),
 });
 
-export type PasarelaConfig = z.infer<typeof configSchema>;
+type ResolvedPasarelaConfig = z.infer<typeof configSchema>;
+
+export type PasarelaConfig = Pick<
+  ResolvedPasarelaConfig,
+  'PORT' | 'LOG_LEVEL'
+> &
+  Partial<ResolvedPasarelaConfig>;
 
 export function readConfig(
   environment: NodeJS.ProcessEnv = process.env,
-): PasarelaConfig {
+): ResolvedPasarelaConfig {
   const result = configSchema.safeParse(environment);
   if (!result.success) {
     const field = result.error.issues[0]?.path[0];

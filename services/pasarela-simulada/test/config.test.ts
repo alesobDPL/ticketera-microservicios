@@ -1,15 +1,48 @@
 import { readConfig } from '../src/config';
 
 describe('Configuración de la pasarela simulada', () => {
-  it('usa el puerto 4010 y nivel info por defecto', () => {
-    expect(readConfig({})).toEqual({ PORT: 4010, LOG_LEVEL: 'info' });
+  it('usa el puerto, nivel de log y parámetros de lentitud por defecto', () => {
+    expect(readConfig({})).toEqual({
+      PORT: 4010,
+      LOG_LEVEL: 'info',
+      SLOW_ATTEMPT_DELAY_MS: 3000,
+      SLOW_APPROVE_DELAY_MS: 1500,
+      SLOW_FAILING_ATTEMPTS: 2,
+    });
   });
 
   it('lee el puerto y el nivel de log del entorno', () => {
     expect(readConfig({ PORT: '4020', LOG_LEVEL: 'warn' })).toEqual({
       PORT: 4020,
       LOG_LEVEL: 'warn',
+      SLOW_ATTEMPT_DELAY_MS: 3000,
+      SLOW_APPROVE_DELAY_MS: 1500,
+      SLOW_FAILING_ATTEMPTS: 2,
     });
+  });
+
+  it('lee los parámetros de lentitud del entorno', () => {
+    expect(
+      readConfig({
+        SLOW_ATTEMPT_DELAY_MS: '300',
+        SLOW_APPROVE_DELAY_MS: '100',
+        SLOW_FAILING_ATTEMPTS: '3',
+      }),
+    ).toMatchObject({
+      SLOW_ATTEMPT_DELAY_MS: 300,
+      SLOW_APPROVE_DELAY_MS: 100,
+      SLOW_FAILING_ATTEMPTS: 3,
+    });
+  });
+
+  it.each([
+    'SLOW_ATTEMPT_DELAY_MS',
+    'SLOW_APPROVE_DELAY_MS',
+    'SLOW_FAILING_ATTEMPTS',
+  ])('rechaza los valores inválidos de %s', (field) => {
+    for (const value of ['0', '-1', '1.5', 'abc']) {
+      expect(() => readConfig({ [field]: value })).toThrow(field);
+    }
   });
 
   it.each(['0', '65536', '1.5', 'abc'])('rechaza el puerto %s', (PORT) => {
