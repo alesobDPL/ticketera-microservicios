@@ -9,14 +9,10 @@ import { TerminusModule } from '@nestjs/terminus';
 import { MESSAGE_TYPES } from '@ticketera/contracts';
 import {
   createAmqpConnection,
-  createTwoPhaseConsumer,
-  OutboxRelay,
+  startMessaging,
+  type MessagingHandle,
 } from '@ticketera/messaging';
 import { createLoggerParams } from '@ticketera/observability';
-import type {
-  AmqpConnectionManager,
-  ChannelWrapper,
-} from 'amqp-connection-manager';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { Logger } from 'pino';
 import type { PagosConfig } from './config';
@@ -32,50 +28,48 @@ import {
 } from './health/rabbitmq.indicator';
 
 class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
-  private consumer?: ChannelWrapper;
-  private relay?: OutboxRelay;
+  private messaging?: MessagingHandle;
 
   constructor(
     private readonly config: PagosConfig,
     private readonly db: PagosDatabase,
-    private readonly connection: AmqpConnectionManager,
+    private readonly connection: ReturnType<typeof createAmqpConnection>,
     private readonly handler: ChargeHandler,
     private readonly logger: Logger,
   ) {}
 
-  onApplicationBootstrap(): void {
-    // createTwoPhaseConsumer declara la topología y la restaura al reconectar.
-    this.consumer = createTwoPhaseConsumer({
+  async onApplicationBootstrap(): Promise<void> {
+    this.messaging = await startMessaging({
       db: this.db,
       connection: this.connection,
       logger: this.logger,
-      queue: {
-        service: 'pagos',
-        queue: 'commands',
-        bindings: [MESSAGE_TYPES.PAYMENTS_CHARGE],
-        prefetch: 1,
-      },
-      begin: (envelope) => this.handler.begin(envelope),
-      finish: (trx, envelope, result) =>
-        this.handler.finish(trx, envelope, result),
-    });
-    if (this.config.OUTBOX_RELAY_ENABLED) {
-      this.relay = new OutboxRelay({
-        db: this.db,
-        connection: this.connection,
-        logger: this.logger,
+      relay: {
+        enabled: this.config.OUTBOX_RELAY_ENABLED,
         intervalMs: this.config.OUTBOX_RELAY_INTERVAL_MS,
-        batchSize: 50,
-      });
-      this.relay.start();
-    }
+        maxAttempts: this.config.OUTBOX_MAX_ATTEMPTS,
+      },
+      consumers: [
+        {
+          kind: 'two-phase',
+          queue: {
+            service: 'pagos',
+            queue: 'commands',
+            bindings: [MESSAGE_TYPES.PAYMENTS_CHARGE],
+            prefetch: 1,
+          },
+          begin: (envelope) => this.handler.begin(envelope),
+          finish: (trx, envelope, result) =>
+            this.handler.finish(trx, envelope, result),
+        },
+      ],
+    });
   }
 
   async onModuleDestroy(): Promise<void> {
-    try {
-      await this.consumer?.close();
-      await this.relay?.stop();
-    } finally {
+    if (this.messaging) {
+      await this.messaging.stop();
+    } else {
+      // La conexión se crea antes de las migraciones de arranque.
       await this.connection.close();
     }
   }
@@ -135,7 +129,7 @@ export class AppModule {
           inject: [PagosDatabase, AMQP_CONNECTION, ChargeHandler, PinoLogger],
           useFactory: (
             db: PagosDatabase,
-            connection: AmqpConnectionManager,
+            connection: ReturnType<typeof createAmqpConnection>,
             handler: ChargeHandler,
             logger: PinoLogger,
           ) =>

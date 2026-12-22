@@ -19,6 +19,7 @@ describe('Configuración de pagos', () => {
       PORT: 4003,
       PASARELA_TIMEOUT_MS: 2000,
       OUTBOX_RELAY_INTERVAL_MS: 500,
+      OUTBOX_MAX_ATTEMPTS: 10,
       OUTBOX_RELAY_ENABLED: true,
       LOG_LEVEL: 'info',
     });
@@ -31,6 +32,7 @@ describe('Configuración de pagos', () => {
         PORT: '4103',
         PASARELA_TIMEOUT_MS: '800',
         OUTBOX_RELAY_INTERVAL_MS: '100',
+        OUTBOX_MAX_ATTEMPTS: '5',
         OUTBOX_RELAY_ENABLED: 'false',
         LOG_LEVEL: 'debug',
       }),
@@ -39,6 +41,7 @@ describe('Configuración de pagos', () => {
       PORT: 4103,
       PASARELA_TIMEOUT_MS: 800,
       OUTBOX_RELAY_INTERVAL_MS: 100,
+      OUTBOX_MAX_ATTEMPTS: 5,
       OUTBOX_RELAY_ENABLED: false,
       LOG_LEVEL: 'debug',
     });
@@ -51,6 +54,10 @@ describe('Configuración de pagos', () => {
     ['PASARELA_URL', ' '],
     ['PASARELA_TIMEOUT_MS', '0'],
     ['OUTBOX_RELAY_INTERVAL_MS', '-1'],
+    ['OUTBOX_MAX_ATTEMPTS', '0'],
+    ['OUTBOX_MAX_ATTEMPTS', '-1'],
+    ['OUTBOX_MAX_ATTEMPTS', '1.5'],
+    ['OUTBOX_MAX_ATTEMPTS', 'abc'],
     ['OUTBOX_RELAY_ENABLED', '1'],
     ['LOG_LEVEL', 'verbose'],
   ])('rechaza un valor inválido en %s', (key, value) => {

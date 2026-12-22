@@ -21,6 +21,7 @@ describe('Configuración de reservas', () => {
       SWEEP_INTERVAL_MS: 5000,
       PAYMENT_WINDOW_SECONDS: 120,
       OUTBOX_RELAY_INTERVAL_MS: 500,
+      OUTBOX_MAX_ATTEMPTS: 10,
       OUTBOX_RELAY_ENABLED: true,
       LOG_LEVEL: 'info',
     });
@@ -37,6 +38,7 @@ describe('Configuración de reservas', () => {
         RABBITMQ_URL: 'amqp://localhost:5672',
         OUTBOX_RELAY_ENABLED: 'false',
         OUTBOX_RELAY_INTERVAL_MS: '250',
+        OUTBOX_MAX_ATTEMPTS: '5',
         LOG_LEVEL: 'debug',
       }),
     ).toEqual({
@@ -48,6 +50,7 @@ describe('Configuración de reservas', () => {
       RABBITMQ_URL: 'amqp://localhost:5672',
       OUTBOX_RELAY_ENABLED: false,
       OUTBOX_RELAY_INTERVAL_MS: 250,
+      OUTBOX_MAX_ATTEMPTS: 5,
       LOG_LEVEL: 'debug',
     });
   });
@@ -65,6 +68,10 @@ describe('Configuración de reservas', () => {
     ['RABBITMQ_URL', ' '],
     ['OUTBOX_RELAY_ENABLED', '1'],
     ['OUTBOX_RELAY_INTERVAL_MS', '0'],
+    ['OUTBOX_MAX_ATTEMPTS', '0'],
+    ['OUTBOX_MAX_ATTEMPTS', '-1'],
+    ['OUTBOX_MAX_ATTEMPTS', '1.5'],
+    ['OUTBOX_MAX_ATTEMPTS', 'abc'],
     ['LOG_LEVEL', 'verbose'],
   ])('rechaza un valor inválido en %s', (key, value) => {
     expect(() => readConfig({ ...environment, [key]: value })).toThrow(
