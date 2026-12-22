@@ -112,6 +112,7 @@ describe('proxy de reservas', () => {
         JWT_SECRET: secret,
         EVENTOS_URL: url,
         RESERVAS_URL: url,
+        ENTRADAS_AVISOS_URL: url,
         LOG_LEVEL: 'silent',
       }),
     );

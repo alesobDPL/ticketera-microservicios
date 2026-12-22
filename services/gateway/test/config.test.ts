@@ -5,11 +5,22 @@ describe('configuración de gateway', () => {
     DATABASE_URL: 'postgres://gateway:demo@localhost:5432/gateway_db',
     REDIS_URL: 'redis://localhost:6379',
     RESERVAS_URL: 'http://localhost:4002',
+    ENTRADAS_AVISOS_URL: 'http://localhost:4004',
     JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
   };
 
   it('nombra EVENTOS_URL si falta', () => {
     expect(() => readConfig(env)).toThrow('EVENTOS_URL');
+  });
+
+  it('nombra ENTRADAS_AVISOS_URL si falta', () => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        ENTRADAS_AVISOS_URL: undefined,
+      }),
+    ).toThrow('ENTRADAS_AVISOS_URL');
   });
 
   it('aplica los valores por defecto', () => {
@@ -21,6 +32,7 @@ describe('configuración de gateway', () => {
       PORT: 4000,
       EVENTOS_TIMEOUT_MS: 2000,
       RESERVAS_TIMEOUT_MS: 3000,
+      ENTRADAS_AVISOS_TIMEOUT_MS: 3000,
       LOG_LEVEL: 'info',
       COOKIE_SECURE: false,
       FIXED_LOGIN_ENABLED: false,
@@ -31,6 +43,16 @@ describe('configuración de gateway', () => {
       RATE_LIMIT_WRITE: '30/60',
       RATE_LIMIT_READ: '300/60',
     });
+  });
+
+  it('permite configurar el timeout de entradas', () => {
+    expect(
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        ENTRADAS_AVISOS_TIMEOUT_MS: '1500',
+      }).ENTRADAS_AVISOS_TIMEOUT_MS,
+    ).toBe(1500);
   });
 
   it('rechaza un JWT_SECRET corto', () => {

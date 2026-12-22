@@ -28,6 +28,7 @@ describe('health de gateway', () => {
         JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
         EVENTOS_URL: 'http://127.0.0.1:1',
         RESERVAS_URL: 'http://localhost:4002',
+        ENTRADAS_AVISOS_URL: 'http://localhost:4003',
         LOG_LEVEL: 'silent',
       }),
     );
