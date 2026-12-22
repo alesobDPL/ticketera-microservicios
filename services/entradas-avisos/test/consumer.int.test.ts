@@ -162,7 +162,7 @@ describe('Consumidor de entradas-avisos', () => {
 
   it('emite una entrada firmada por asiento y un aviso pendiente al confirmar la reserva', async () => {
     const reservationId = randomUUID();
-    const buyerEmail = 'compradora@example.com';
+    const buyerEmail = 'compradora@demo.local';
     const envelope = confirmedEnvelope(reservationId, buyerEmail, 2);
     await publish(envelope);
 
@@ -185,7 +185,7 @@ describe('Consumidor de entradas-avisos', () => {
 
   it('ignora un mensaje duplicado exacto sin duplicar entradas ni avisos', async () => {
     const reservationId = randomUUID();
-    const buyerEmail = 'duplicado@example.com';
+    const buyerEmail = 'duplicado@demo.local';
     const envelope = confirmedEnvelope(reservationId, buyerEmail, 2);
 
     await publish(envelope);
@@ -221,7 +221,7 @@ describe('Consumidor de entradas-avisos', () => {
 
   it('no duplica entradas ni avisos si llega otro messageId para la misma reserva', async () => {
     const reservationId = randomUUID();
-    const buyerEmail = 'otro-mensaje@example.com';
+    const buyerEmail = 'otro-mensaje@demo.local';
     const first = confirmedEnvelope(reservationId, buyerEmail, 2);
     await publish(first);
     await eventually(async () => {
@@ -247,7 +247,7 @@ describe('Consumidor de entradas-avisos', () => {
 
   it('marca las entradas como vencidas cuando la demo expira después de confirmar', async () => {
     const reservationId = randomUUID();
-    const envelope = confirmedEnvelope(reservationId, 'demo-confirmada@example.com', 2);
+    const envelope = confirmedEnvelope(reservationId, 'demo-confirmada@demo.local', 2);
     await publish(envelope);
     await eventually(async () => {
       const rows = await ticketsFor(reservationId);
@@ -279,7 +279,7 @@ describe('Consumidor de entradas-avisos', () => {
 
   it('envía a la DLQ un mensaje con payload inválido sin crear filas', async () => {
     const invalid = {
-      ...confirmedEnvelope(randomUUID(), 'invalido@example.com', 1),
+      ...confirmedEnvelope(randomUUID(), 'invalido@demo.local', 1),
       payload: { foo: 'bar' },
     };
     await publish(invalid);
@@ -292,7 +292,7 @@ describe('Consumidor de entradas-avisos', () => {
 
   it('no registra el correo del comprador ni el payload QR en los logs de nivel info', async () => {
     const reservationId = randomUUID();
-    const buyerEmail = 'privacidad@example.com';
+    const buyerEmail = 'privacidad@demo.local';
     const envelope = confirmedEnvelope(reservationId, buyerEmail, 2);
     await publish(envelope);
     await eventually(async () => {
