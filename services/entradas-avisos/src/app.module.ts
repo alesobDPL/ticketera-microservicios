@@ -1,0 +1,44 @@
+import 'reflect-metadata';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
+import { createLoggerParams } from '@ticketera/observability';
+import { LoggerModule } from 'nestjs-pino';
+import { ENTRADAS_CONFIG, type EntradasConfig } from './config';
+import { EntradasDatabase } from './db/database';
+import { HealthController } from './health/health.controller';
+import { PostgresHealthIndicator } from './health/postgres.indicator';
+import { MessagingModule } from './messaging/messaging.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { TicketsModule } from './tickets/tickets.module';
+
+@Module({
+  controllers: [HealthController],
+  providers: [PostgresHealthIndicator],
+})
+export class AppModule {
+  static register(config: EntradasConfig): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        TerminusModule,
+        LoggerModule.forRoot(
+          createLoggerParams({
+            service: 'entradas-avisos',
+            correlation: 'propagate',
+            level: config.LOG_LEVEL,
+          }),
+        ),
+        TicketsModule,
+        MessagingModule,
+        NotificationsModule,
+      ],
+      providers: [
+        { provide: ENTRADAS_CONFIG, useValue: config },
+        {
+          provide: EntradasDatabase,
+          useFactory: () => new EntradasDatabase(config.DATABASE_URL),
+        },
+      ],
+    };
+  }
+}
