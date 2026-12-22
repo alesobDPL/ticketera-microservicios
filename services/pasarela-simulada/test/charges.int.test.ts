@@ -75,6 +75,17 @@ describe('Pasarela simulada', () => {
     return charge().set(DEMO_FAULT_HEADER, 'slow').send({ amountClp: 1500 });
   }
 
+  it('consulta una sola vez la clave por solicitud de cobro', async () => {
+    const calls = jest.spyOn(store, 'get');
+
+    const first = await charge().send({ amountClp: 1500 }).expect(201);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveBeenCalledWith(idempotencyKey);
+
+    await charge().send({ amountClp: 1500 }).expect(201, first.body);
+    expect(calls).toHaveBeenCalledTimes(2);
+  });
+
   it('aprueba un cobro con none y conserva su respuesta al repetir la clave', async () => {
     const first = await charge()
       .set(DEMO_FAULT_HEADER, 'none')

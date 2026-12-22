@@ -36,6 +36,12 @@ export class ChargesStore {
   }
 
   get(key: IdempotencyKey): GatewayChargeResponse | undefined {
+    return this.getApprovedCharge(key);
+  }
+
+  private getApprovedCharge(
+    key: IdempotencyKey,
+  ): GatewayChargeResponse | undefined {
     const record = this.charges.get(key);
     if (record && record.status !== 'approved') {
       throw new ConflictException(
@@ -46,7 +52,7 @@ export class ChargesStore {
   }
 
   approve(key: IdempotencyKey): GatewayChargeResponse {
-    const existingCharge = this.get(key);
+    const existingCharge = this.getApprovedCharge(key);
     if (existingCharge) {
       return existingCharge;
     }
