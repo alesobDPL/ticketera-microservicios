@@ -3,6 +3,10 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
+import {
+  RabbitMQContainer,
+  type StartedRabbitMQContainer,
+} from '@testcontainers/rabbitmq';
 import request from 'supertest';
 import { ENTRADAS_CONFIG, readConfig } from '../src/config';
 import { EntradasDatabase } from '../src/db/database';
@@ -12,13 +16,15 @@ jest.setTimeout(120_000);
 
 describe('Salud de entradas y avisos', () => {
   let postgres: StartedPostgreSqlContainer | undefined;
+  let rabbit: StartedRabbitMQContainer | undefined;
   let app: NestExpressApplication;
 
   beforeAll(async () => {
     postgres = await new PostgreSqlContainer('postgres:17-alpine').start();
+    rabbit = await new RabbitMQContainer('rabbitmq:4-management-alpine').start();
     const config = readConfig({
       DATABASE_URL: postgres.getConnectionUri(),
-      RABBITMQ_URL: 'amqp://127.0.0.1:1',
+      RABBITMQ_URL: rabbit.getAmqpUrl(),
       SMTP_URL: 'smtp://127.0.0.1:1',
       TICKET_HMAC_SECRET: 'x'.repeat(32),
       LOG_LEVEL: 'silent',
@@ -32,7 +38,7 @@ describe('Salud de entradas y avisos', () => {
     try {
       await app?.close();
     } finally {
-      await postgres?.stop();
+      await Promise.all([rabbit?.stop(), postgres?.stop()]);
     }
   });
 
@@ -41,7 +47,10 @@ describe('Salud de entradas y avisos', () => {
     expect(await db.selectFrom('tickets').selectAll().execute()).toEqual([]);
     const server = request(app.getHttpServer());
     const response = await server.get('/health/ready').expect(200);
-    expect(response.body.info).toEqual({ postgres: { status: 'up' } });
+    expect(response.body.info).toEqual({
+      postgres: { status: 'up' },
+      rabbitmq: { status: 'up' },
+    });
     await server.get('/health/live').expect(200);
   });
 
@@ -51,6 +60,7 @@ describe('Salud de entradas y avisos', () => {
     const server = request(app.getHttpServer());
     const response = await server.get('/health/ready').expect(503);
     expect(response.body.error).toEqual({ postgres: { status: 'down' } });
+    expect(response.body.info).toEqual({ rabbitmq: { status: 'up' } });
     await server.get('/health/live').expect(200);
   });
 });
