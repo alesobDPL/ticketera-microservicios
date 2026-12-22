@@ -48,12 +48,27 @@ export class ChargeHandler {
       command.payload.demoFault,
       command.correlationId,
     );
-    this.logger.info(context, `Respuesta de la pasarela: ${result.status}`);
-    if (result.status === 'uncertain') {
+    this.logger.info(context, `Respuesta de la pasarela: ${result.kind}`);
+    if (result.kind === 'uncertain') {
       await this.charges.recordUncertainty(charge.id, result.lastError);
       return { retry: result.lastError };
     }
-    return { done: { chargeId: charge.id, ...result } };
+    if (result.kind === 'approved') {
+      return {
+        done: {
+          chargeId: charge.id,
+          status: 'approved',
+          providerChargeId: result.providerChargeId,
+        },
+      };
+    }
+    return {
+      done: {
+        chargeId: charge.id,
+        status: 'rejected',
+        reason: 'gateway_error',
+      },
+    };
   }
 
   async finish(
