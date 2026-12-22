@@ -19,6 +19,7 @@ export class AppModule {
   static register(config: EntradasConfig): DynamicModule {
     return {
       module: AppModule,
+      global: true,
       imports: [
         TerminusModule,
         LoggerModule.forRoot(
@@ -39,6 +40,7 @@ export class AppModule {
           useFactory: () => new EntradasDatabase(config.DATABASE_URL),
         },
       ],
+      exports: [ENTRADAS_CONFIG, EntradasDatabase],
     };
   }
 }
