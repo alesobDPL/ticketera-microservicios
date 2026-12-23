@@ -21,6 +21,10 @@ describe('Configuración de pagos', () => {
       OUTBOX_RELAY_INTERVAL_MS: 500,
       OUTBOX_MAX_ATTEMPTS: 10,
       OUTBOX_RELAY_ENABLED: true,
+      CHARGE_RETRY_BASE_DELAY_MS: 1000,
+      CIRCUIT_FAILURE_THRESHOLD: 4,
+      CIRCUIT_WINDOW_MS: 60_000,
+      CIRCUIT_OPEN_MS: 15_000,
       LOG_LEVEL: 'info',
     });
   });
@@ -34,6 +38,10 @@ describe('Configuración de pagos', () => {
         OUTBOX_RELAY_INTERVAL_MS: '100',
         OUTBOX_MAX_ATTEMPTS: '5',
         OUTBOX_RELAY_ENABLED: 'false',
+        CHARGE_RETRY_BASE_DELAY_MS: '50',
+        CIRCUIT_FAILURE_THRESHOLD: '2',
+        CIRCUIT_WINDOW_MS: '30000',
+        CIRCUIT_OPEN_MS: '5000',
         LOG_LEVEL: 'debug',
       }),
     ).toEqual({
@@ -43,6 +51,10 @@ describe('Configuración de pagos', () => {
       OUTBOX_RELAY_INTERVAL_MS: 100,
       OUTBOX_MAX_ATTEMPTS: 5,
       OUTBOX_RELAY_ENABLED: false,
+      CHARGE_RETRY_BASE_DELAY_MS: 50,
+      CIRCUIT_FAILURE_THRESHOLD: 2,
+      CIRCUIT_WINDOW_MS: 30_000,
+      CIRCUIT_OPEN_MS: 5000,
       LOG_LEVEL: 'debug',
     });
   });
@@ -59,6 +71,11 @@ describe('Configuración de pagos', () => {
     ['OUTBOX_MAX_ATTEMPTS', '1.5'],
     ['OUTBOX_MAX_ATTEMPTS', 'abc'],
     ['OUTBOX_RELAY_ENABLED', '1'],
+    ['CHARGE_RETRY_BASE_DELAY_MS', '0'],
+    ['CHARGE_RETRY_BASE_DELAY_MS', '-1'],
+    ['CIRCUIT_FAILURE_THRESHOLD', '0'],
+    ['CIRCUIT_WINDOW_MS', '0'],
+    ['CIRCUIT_OPEN_MS', '0'],
     ['LOG_LEVEL', 'verbose'],
   ])('rechaza un valor inválido en %s', (key, value) => {
     expect(() => readConfig({ ...environment, [key]: value })).toThrow(

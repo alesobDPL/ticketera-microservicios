@@ -17,8 +17,10 @@ import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { Logger } from 'pino';
 import type { PagosConfig } from './config';
 import { PagosDatabase } from './db/database';
+import { ChargeExecutor } from './charges/charge.executor';
 import { ChargeHandler } from './charges/charge.handler';
 import { ChargesRepository } from './charges/charges.repository';
+import { CircuitBreaker } from './charges/circuit-breaker';
 import { PasarelaClient } from './charges/pasarela.client';
 import { HealthController } from './health/health.controller';
 import { PostgresHealthIndicator } from './health/postgres.indicator';
@@ -26,6 +28,8 @@ import {
   AMQP_CONNECTION,
   RabbitmqHealthIndicator,
 } from './health/rabbitmq.indicator';
+
+export const CIRCUIT_BREAKER = Symbol('CIRCUIT_BREAKER');
 
 class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
   private messaging?: MessagingHandle;
@@ -116,13 +120,41 @@ export class AppModule {
           useFactory: () => new PasarelaClient(config),
         },
         {
-          provide: ChargeHandler,
-          inject: [ChargesRepository, PasarelaClient, PinoLogger],
+          provide: CIRCUIT_BREAKER,
+          inject: [PinoLogger],
+          useFactory: (logger: PinoLogger) =>
+            new CircuitBreaker({
+              failureThreshold: config.CIRCUIT_FAILURE_THRESHOLD,
+              windowMs: config.CIRCUIT_WINDOW_MS,
+              openMs: config.CIRCUIT_OPEN_MS,
+              logger: logger.logger,
+            }),
+        },
+        {
+          provide: ChargeExecutor,
+          inject: [ChargesRepository, PasarelaClient, CIRCUIT_BREAKER, PinoLogger],
           useFactory: (
             charges: ChargesRepository,
             pasarela: PasarelaClient,
+            breaker: CircuitBreaker,
             logger: PinoLogger,
-          ) => new ChargeHandler(charges, pasarela, logger.logger),
+          ) =>
+            new ChargeExecutor(
+              charges,
+              pasarela,
+              breaker,
+              logger.logger,
+              config.CHARGE_RETRY_BASE_DELAY_MS,
+            ),
+        },
+        {
+          provide: ChargeHandler,
+          inject: [ChargesRepository, ChargeExecutor, PinoLogger],
+          useFactory: (
+            charges: ChargesRepository,
+            executor: ChargeExecutor,
+            logger: PinoLogger,
+          ) => new ChargeHandler(charges, executor, logger.logger),
         },
         {
           provide: MessagingRuntime,
