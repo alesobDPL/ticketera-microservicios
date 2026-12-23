@@ -21,6 +21,13 @@
   text-underline-offset: var(--space-8);
 }
 
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-24);
+  flex-shrink: 0;
+}
+
 .session {
   display: flex;
   align-items: center;
@@ -31,10 +38,16 @@
 }
 
 .user {
-  overflow-wrap: anywhere;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .signOut {
+  flex-shrink: 0;
   padding: var(--space-4) var(--space-8);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -57,7 +70,15 @@
     padding-inline: var(--space-16);
   }
 
+  .nav {
+    gap: var(--space-12);
+  }
+
   .session {
     gap: var(--space-8);
+  }
+
+  .user {
+    max-inline-size: 5rem;
   }
 }
