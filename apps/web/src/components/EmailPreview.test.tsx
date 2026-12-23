@@ -36,9 +36,10 @@ it('agrega "Enviando…" junto con los datos mientras el correo sigue pendiente'
   expect(screen.getByText('Enviando…')).toBeVisible();
 });
 
-it('muestra el aviso de error junto con los datos cuando el envío falló', () => {
+it('muestra el aviso de error junto con los datos cuando el envío falló, sin el cuerpo', () => {
   render(<EmailPreview email={{ ...email, status: 'FAILED', sentAt: null }} />);
 
   expect(screen.getByText('Para')).toBeVisible();
   expect(screen.getByText('No pudimos enviar el correo; tus entradas siguen aquí')).toBeVisible();
+  expect(screen.queryByText(/Hola <b>Ana<\/b>,/)).not.toBeInTheDocument();
 });

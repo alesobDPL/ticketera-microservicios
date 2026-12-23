@@ -18,7 +18,7 @@ export function EmailPreview({ email }: { email: EmailPreviewData | null }) {
           <dd>{email.subject}</dd>
         </div>
       </dl>
-      <p className={styles.body}>{email.text}</p>
+      {email.status !== 'FAILED' && <p className={styles.body}>{email.text}</p>}
       {email.status === 'PENDING' && <p className={styles.status}>Enviando…</p>}
       {email.status === 'FAILED' && (
         <p className={styles.failed}>No pudimos enviar el correo; tus entradas siguen aquí</p>
