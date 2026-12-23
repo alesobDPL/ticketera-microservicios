@@ -1,6 +1,6 @@
 import { Controller, Get, Headers, Param } from '@nestjs/common';
 import { INTERNAL_USER_EMAIL_HEADER, type EmailPreviewResponse } from '@ticketera/contracts';
-import { apiError, requireOwnerEmail } from './tickets.controller';
+import { apiError, requireOwnerEmail, requireUuid } from './tickets.controller';
 import { TicketsRepository } from './tickets.repository';
 
 @Controller('reservations')
@@ -13,8 +13,9 @@ export class EmailPreviewController {
     @Param('id') reservationId: string,
   ): Promise<EmailPreviewResponse> {
     const ownerEmail = requireOwnerEmail(emailHeader);
+    const reservationUuid = requireUuid(reservationId);
     // Decisión 9: el texto siempre es el que ya quedó guardado, nunca se regenera.
-    const row = await this.tickets.findNotificationForOwner(reservationId, ownerEmail);
+    const row = await this.tickets.findNotificationForOwner(reservationUuid, ownerEmail);
     if (!row) throw apiError('reservation_not_found');
     return {
       email: {
