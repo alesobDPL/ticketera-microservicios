@@ -32,6 +32,13 @@ export interface Database extends MessagingDatabase {
     last_error: string | null;
     created_at: Generated<Date>;
     sent_at: Date | null;
+    /**
+     * Nula para el primer intento; si no, el momento a partir del cual la
+     * fila vuelve a ser elegible. Durante el envío (fuera de transacción)
+     * actúa como una "ventana en vuelo" para que otra pasada no reclame la
+     * misma fila (ver NotificationDispatcher.claim).
+     */
+    next_attempt_at: Date | null;
   };
 }
 
@@ -58,6 +65,18 @@ export class EntradasDatabase
       logger.warn({
         err: error,
         msg: 'Se perdió una conexión ociosa a PostgreSQL',
+      });
+    });
+    // `pool.on('error', ...)` solo cubre las conexiones ociosas del pool.
+    // Una conexión prestada (en uso dentro de una transacción) que falla a
+    // mitad de camino emite 'error' en el cliente mismo; sin este listener
+    // ese evento queda sin manejar y tumba el proceso entero.
+    pool.on('connect', (client) => {
+      client.on('error', (error) => {
+        logger.warn({
+          err: error,
+          msg: 'Se perdió una conexión prestada a PostgreSQL',
+        });
       });
     });
   }
