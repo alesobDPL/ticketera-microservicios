@@ -13,7 +13,7 @@ export class PaymentResultHandler {
     private readonly reservations: ReservationsRepository,
     private readonly seats: SeatsRepository,
     private readonly availability: AvailabilityCache,
-    private readonly logger: Pick<Logger, 'info' | 'error'>,
+    private readonly logger: Pick<Logger, 'info' | 'warn' | 'error'>,
   ) {}
 
   async handle(
@@ -28,7 +28,8 @@ export class PaymentResultHandler {
     };
     if (
       type !== MESSAGE_TYPES.PAYMENT_APPROVED &&
-      type !== MESSAGE_TYPES.PAYMENT_REJECTED
+      type !== MESSAGE_TYPES.PAYMENT_REJECTED &&
+      type !== MESSAGE_TYPES.PAYMENT_REFUNDED
     )
       return noop;
 
@@ -40,16 +41,45 @@ export class PaymentResultHandler {
       .executeTakeFirst();
     if (!reservation) return noop;
 
-    const decision = decideResult(reservation.status, type);
+    const decision = decideResult(
+      { status: reservation.status, refundStatus: reservation.refund_status },
+      type,
+    );
     if (decision === 'noop') return noop;
-    if (decision === 'late_approval') {
-      return async () => {
-        this.logger.error(context, 'Pago tardío sobre reserva vencida');
-      };
-    }
 
     const eventId = reservation.event_id;
     const envelopeContext = { correlationId, causationId: messageId };
+
+    if (decision === 'refund') {
+      await trx
+        .updateTable('reservations')
+        .set({ refund_status: 'requested' })
+        .where('id', '=', reservationId)
+        .execute();
+      await writeOutbox(
+        trx,
+        buildEnvelope({
+          ...envelopeContext,
+          type: MESSAGE_TYPES.PAYMENTS_REFUND,
+          payload: { reservationId },
+        }),
+      );
+      return async () => {
+        this.logger.warn(context, 'Pago tardío; se pide el reembolso');
+      };
+    }
+
+    if (decision === 'refund_done') {
+      await trx
+        .updateTable('reservations')
+        .set({ refund_status: 'done' })
+        .where('id', '=', reservationId)
+        .execute();
+      return async () => {
+        this.logger.info(context, 'Resultado aplicado');
+      };
+    }
+
     if (decision === 'confirm') {
       await this.seats.sellSeats(trx, reservationId, eventId);
       const { confirmed_at } = await trx

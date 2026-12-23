@@ -319,7 +319,7 @@ describe('Consumidor del resultado del pago', () => {
     await assertInvariant();
   });
 
-  it('registra como error el pago tardío y lo marca procesado sin cambiar la reserva', async () => {
+  it('un pago tardío sobre una reserva vencida pide el reembolso (prueba completa en late-payment.int.test.ts)', async () => {
     const booking = await pending(['A4']);
     const { id } = booking.reservation;
     await db
@@ -328,23 +328,12 @@ describe('Consumidor del resultado del pago', () => {
       .where('id', '=', id)
       .execute();
     await app.get(ExpirySweeper).runOnce();
-    const stored = await reservation(id);
-    expect(stored.status).toBe('EXPIRED');
     const message = approved(booking);
     await publish(message);
-    expect(await reservation(id)).toEqual(stored);
-    expect(await seats(['A4'])).toEqual([
-      { status: 'available', reservation_id: null },
-    ]);
-    expect(await outbox(id, MESSAGE_TYPES.RESERVATION_CONFIRMED)).toEqual([]);
-    await eventually(async () =>
-      log.mock.calls.some(
-        ([line]) =>
-          String(line).includes('"level":50') &&
-          String(line).includes(message.messageId) &&
-          String(line).includes(message.correlationId),
-      ),
-    );
+    expect(await reservation(id)).toMatchObject({
+      status: 'EXPIRED',
+      refund_status: 'requested',
+    });
     await assertInvariant();
   });
 });
