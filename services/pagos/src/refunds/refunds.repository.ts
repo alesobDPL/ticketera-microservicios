@@ -45,6 +45,42 @@ export class RefundsRepository {
       .execute();
   }
 
+  async findStale(
+    staleAfterMs: number,
+    limit: number,
+  ): Promise<Array<Refund & { reservationId: string }>> {
+    return this.db.transaction().execute(async (trx) => {
+      const cutoff = sql<Date>`now() - (${staleAfterMs}::bigint * interval '1 millisecond')`;
+      const candidates = await trx
+        .selectFrom('refunds')
+        .innerJoin('charges', 'charges.id', 'refunds.charge_id')
+        .select(['refunds.id as id', 'charges.reservation_id as reservationId'])
+        .where('refunds.status', '=', 'REQUESTED')
+        .where('refunds.updated_at', '<', cutoff)
+        .orderBy('refunds.updated_at')
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .execute();
+
+      const claimed: Array<Refund & { reservationId: string }> = [];
+      for (const candidate of candidates) {
+        const updated = await trx
+          .updateTable('refunds')
+          .set({ updated_at: sql<Date>`now()` })
+          .where('id', '=', candidate.id)
+          .where('status', '=', 'REQUESTED')
+          .where('updated_at', '<', cutoff)
+          .returningAll()
+          .executeTakeFirst();
+        if (updated) {
+          claimed.push({ ...updated, reservationId: candidate.reservationId });
+        }
+      }
+      return claimed;
+    });
+  }
+
   async finish(
     trx: Transaction<Database>,
     refundId: string,

@@ -11,8 +11,8 @@ import { classifyAuxResponse } from '../charges/classify';
 import type { ChargesRepository } from '../charges/charges.repository';
 import type { PasarelaClient } from '../charges/pasarela.client';
 import { CHARGE_MAX_ATTEMPTS, retryDelayMs } from '../charges/retry-policy';
-import type { Database } from '../db/database';
-import type { RefundsRepository } from './refunds.repository';
+import type { Database, PagosDatabase } from '../db/database';
+import type { Refund, RefundsRepository } from './refunds.repository';
 
 export type RefundResult =
   | { kind: 'done'; refundId: string; providerRefundId: string | null }
@@ -33,6 +33,7 @@ export class RefundHandler {
     private readonly logger: Pick<Logger, 'info' | 'warn'>,
     private readonly retryBaseMs: number,
     private readonly sleep: Sleep = defaultSleep,
+    private readonly db?: PagosDatabase,
   ) {}
 
   async begin(
@@ -144,5 +145,77 @@ export class RefundHandler {
         },
       }),
     );
+  }
+
+  async resumeStale(
+    refund: Refund & { reservationId: string },
+  ): Promise<void> {
+    const correlationId = refund.correlation_id;
+
+    for (let attempt = 1; attempt <= CHARGE_MAX_ATTEMPTS; attempt += 1) {
+      const classification = classifyAuxResponse(
+        await this.pasarela.refund(refund.charge_id, correlationId),
+        GatewayRefundResponseSchema,
+      );
+
+      if (classification.kind === 'ok') {
+        await this.finishStale(refund, classification.body.providerRefundId);
+        return;
+      }
+      if (classification.kind === 'not_found') {
+        this.logger.warn(
+          { correlationId, chargeId: refund.charge_id },
+          'La pasarela no reconoce el cobro; se da el reembolso por hecho',
+        );
+        await this.finishStale(refund, null);
+        return;
+      }
+      if (classification.kind === 'voided') {
+        this.logger.warn(
+          { correlationId, chargeId: refund.charge_id },
+          'El cobro ya estaba anulado; no hay nada que reembolsar',
+        );
+        await this.finishStale(refund, null);
+        return;
+      }
+
+      await this.refunds.recordAttempt(refund.id, classification.lastError);
+      if (attempt < CHARGE_MAX_ATTEMPTS) {
+        await this.sleep(
+          retryDelayMs((attempt - 1) as 0 | 1 | 2, this.retryBaseMs),
+        );
+      }
+    }
+
+    this.logger.warn(
+      { correlationId, chargeId: refund.charge_id },
+      'No se pudo reembolsar el cobro colgado; se reintentará',
+    );
+  }
+
+  private async finishStale(
+    refund: Refund & { reservationId: string },
+    providerRefundId: string | null,
+  ): Promise<void> {
+    if (!this.db) {
+      throw new Error(
+        'RefundHandler no tiene una base de datos configurada para resumeStale',
+      );
+    }
+    await this.db.transaction().execute(async (trx) => {
+      await this.refunds.finish(trx, refund.id, providerRefundId);
+      await writeOutbox(
+        trx,
+        buildEnvelope({
+          correlationId: refund.correlation_id,
+          causationId: refund.correlation_id,
+          type: MESSAGE_TYPES.PAYMENT_REFUNDED,
+          payload: {
+            reservationId: refund.reservationId,
+            refundId: refund.id,
+          },
+        }),
+      );
+    });
   }
 }

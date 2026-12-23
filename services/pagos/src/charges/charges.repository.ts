@@ -94,6 +94,39 @@ export class ChargesRepository {
       .execute();
   }
 
+  async claimStale(staleAfterMs: number, limit: number): Promise<Charge[]> {
+    return this.db.transaction().execute(async (trx) => {
+      const cutoff = sql<Date>`now() - (${staleAfterMs}::bigint * interval '1 millisecond')`;
+      const candidates = await trx
+        .selectFrom('charges')
+        .select('id')
+        .where('status', '=', 'PENDING')
+        .where('updated_at', '<', cutoff)
+        .orderBy('updated_at')
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .execute();
+
+      const claimed: Charge[] = [];
+      for (const { id } of candidates) {
+        const updated = await trx
+          .updateTable('charges')
+          .set({
+            void_requested_at: sql<Date>`coalesce(void_requested_at, now())`,
+            updated_at: sql<Date>`now()`,
+          })
+          .where('id', '=', id)
+          .where('status', '=', 'PENDING')
+          .where('updated_at', '<', cutoff)
+          .returningAll()
+          .executeTakeFirst();
+        if (updated) claimed.push(updated);
+      }
+      return claimed;
+    });
+  }
+
   async finish(
     trx: Transaction<Database>,
     result: ChargeResult,

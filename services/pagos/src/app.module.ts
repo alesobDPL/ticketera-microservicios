@@ -31,6 +31,7 @@ import {
 } from './health/rabbitmq.indicator';
 import { RefundHandler, type RefundResult } from './refunds/refund.handler';
 import { RefundsRepository } from './refunds/refunds.repository';
+import { PendingReconciler } from './reconcile/pending.reconciler';
 
 export const CIRCUIT_BREAKER = Symbol('CIRCUIT_BREAKER');
 
@@ -88,6 +89,23 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
       // La conexión se crea antes de las migraciones de arranque.
       await this.connection.close();
     }
+  }
+}
+
+class ReconcilerRuntime implements OnApplicationBootstrap, OnModuleDestroy {
+  constructor(
+    private readonly config: PagosConfig,
+    private readonly reconciler: PendingReconciler,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    if (this.config.PENDING_RECONCILE_ENABLED) {
+      this.reconciler.start();
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.reconciler.stop();
   }
 }
 
@@ -171,12 +189,19 @@ export class AppModule {
         },
         {
           provide: RefundHandler,
-          inject: [ChargesRepository, RefundsRepository, PasarelaClient, PinoLogger],
+          inject: [
+            ChargesRepository,
+            RefundsRepository,
+            PasarelaClient,
+            PinoLogger,
+            PagosDatabase,
+          ],
           useFactory: (
             charges: ChargesRepository,
             refunds: RefundsRepository,
             pasarela: PasarelaClient,
             logger: PinoLogger,
+            db: PagosDatabase,
           ) =>
             new RefundHandler(
               charges,
@@ -184,7 +209,44 @@ export class AppModule {
               pasarela,
               logger.logger,
               config.CHARGE_RETRY_BASE_DELAY_MS,
+              undefined,
+              db,
             ),
+        },
+        {
+          provide: PendingReconciler,
+          inject: [
+            ChargesRepository,
+            RefundsRepository,
+            ChargeExecutor,
+            RefundHandler,
+            PagosDatabase,
+            PinoLogger,
+          ],
+          useFactory: (
+            charges: ChargesRepository,
+            refunds: RefundsRepository,
+            executor: ChargeExecutor,
+            refundHandler: RefundHandler,
+            db: PagosDatabase,
+            logger: PinoLogger,
+          ) =>
+            new PendingReconciler({
+              charges,
+              refunds,
+              executor,
+              refundHandler,
+              db,
+              logger: logger.logger,
+              intervalMs: config.PENDING_RECONCILE_INTERVAL_MS,
+              staleAfterMs: config.PENDING_STALE_AFTER_MS,
+            }),
+        },
+        {
+          provide: ReconcilerRuntime,
+          inject: [PendingReconciler],
+          useFactory: (reconciler: PendingReconciler) =>
+            new ReconcilerRuntime(config, reconciler),
         },
         {
           provide: MessagingRuntime,

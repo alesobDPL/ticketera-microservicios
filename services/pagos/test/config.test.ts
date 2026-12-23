@@ -25,6 +25,9 @@ describe('Configuración de pagos', () => {
       CIRCUIT_FAILURE_THRESHOLD: 4,
       CIRCUIT_WINDOW_MS: 60_000,
       CIRCUIT_OPEN_MS: 15_000,
+      PENDING_RECONCILE_INTERVAL_MS: 30_000,
+      PENDING_STALE_AFTER_MS: 60_000,
+      PENDING_RECONCILE_ENABLED: true,
       LOG_LEVEL: 'info',
     });
   });
@@ -42,6 +45,9 @@ describe('Configuración de pagos', () => {
         CIRCUIT_FAILURE_THRESHOLD: '2',
         CIRCUIT_WINDOW_MS: '30000',
         CIRCUIT_OPEN_MS: '5000',
+        PENDING_RECONCILE_INTERVAL_MS: '15000',
+        PENDING_STALE_AFTER_MS: '45000',
+        PENDING_RECONCILE_ENABLED: 'false',
         LOG_LEVEL: 'debug',
       }),
     ).toEqual({
@@ -55,6 +61,9 @@ describe('Configuración de pagos', () => {
       CIRCUIT_FAILURE_THRESHOLD: 2,
       CIRCUIT_WINDOW_MS: 30_000,
       CIRCUIT_OPEN_MS: 5000,
+      PENDING_RECONCILE_INTERVAL_MS: 15_000,
+      PENDING_STALE_AFTER_MS: 45_000,
+      PENDING_RECONCILE_ENABLED: false,
       LOG_LEVEL: 'debug',
     });
   });
@@ -76,6 +85,9 @@ describe('Configuración de pagos', () => {
     ['CIRCUIT_FAILURE_THRESHOLD', '0'],
     ['CIRCUIT_WINDOW_MS', '0'],
     ['CIRCUIT_OPEN_MS', '0'],
+    ['PENDING_RECONCILE_INTERVAL_MS', '0'],
+    ['PENDING_STALE_AFTER_MS', '0'],
+    ['PENDING_RECONCILE_ENABLED', '1'],
     ['LOG_LEVEL', 'verbose'],
   ])('rechaza un valor inválido en %s', (key, value) => {
     expect(() => readConfig({ ...environment, [key]: value })).toThrow(
