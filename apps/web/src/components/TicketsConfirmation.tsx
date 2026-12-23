@@ -2,7 +2,8 @@
 
 import type { EmailPreview as EmailPreviewData, Reservation, Ticket } from '@ticketera/contracts';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchEmailPreview, fetchTickets } from '../lib/tickets';
 import { usePolling } from '../lib/use-polling';
 import { EmailPreview } from './EmailPreview';
@@ -13,16 +14,33 @@ import styles from './TicketsConfirmation.module.css';
 const TICKET_SLOW_MS = 10_000;
 const EMAIL_TIMEOUT_MS = 30_000;
 
+function isUnauthorized(error: unknown) {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 401;
+}
+
 export function TicketsConfirmation({ reservation }: { reservation: Reservation }) {
+  const { push } = useRouter();
   const heading = useRef<HTMLHeadingElement>(null);
+  const redirected = useRef(false);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [slow, setSlow] = useState(false);
   const [email, setEmail] = useState<EmailPreviewData | null>(null);
   const [emailTimedOut, setEmailTimedOut] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   const seatCount = reservation.seats.length;
   const complete = tickets.length >= seatCount;
   const emailDone = email !== null && email.status !== 'PENDING';
+
+  const redirectIfUnauthorized = useCallback((error: unknown) => {
+    if (!isUnauthorized(error)) return false;
+    if (!redirected.current) {
+      redirected.current = true;
+      setRedirecting(true);
+      push(`/login?motivo=sesion&next=/reservations/${encodeURIComponent(reservation.id)}`);
+    }
+    return true;
+  }, [push, reservation.id]);
 
   useEffect(() => {
     heading.current?.focus();
@@ -32,9 +50,9 @@ export function TicketsConfirmation({ reservation }: { reservation: Reservation 
     let cancelled = false;
     fetchTickets(reservation.id)
       .then((result) => { if (!cancelled) setTickets(result); })
-      .catch(() => {});
+      .catch((error: unknown) => { if (!cancelled) redirectIfUnauthorized(error); });
     return () => { cancelled = true; };
-  }, [reservation.id]);
+  }, [reservation.id, redirectIfUnauthorized]);
 
   useEffect(() => {
     if (complete) return;
@@ -43,8 +61,12 @@ export function TicketsConfirmation({ reservation }: { reservation: Reservation 
   }, [complete]);
 
   const { failures } = usePolling(async () => {
-    setTickets(await fetchTickets(reservation.id));
-  }, { intervalMs: 1000, enabled: !complete });
+    try {
+      setTickets(await fetchTickets(reservation.id));
+    } catch (error) {
+      if (!redirectIfUnauthorized(error)) throw error;
+    }
+  }, { intervalMs: 1000, enabled: !complete && !redirecting });
 
   useEffect(() => {
     if (failures >= 2) setSlow(true);
@@ -55,9 +77,9 @@ export function TicketsConfirmation({ reservation }: { reservation: Reservation 
     let cancelled = false;
     fetchEmailPreview(reservation.id)
       .then((result) => { if (!cancelled) setEmail(result); })
-      .catch(() => {});
+      .catch((error: unknown) => { if (!cancelled) redirectIfUnauthorized(error); });
     return () => { cancelled = true; };
-  }, [complete]);
+  }, [complete, reservation.id, redirectIfUnauthorized]);
 
   useEffect(() => {
     if (!complete) return;
@@ -66,8 +88,18 @@ export function TicketsConfirmation({ reservation }: { reservation: Reservation 
   }, [complete]);
 
   usePolling(async () => {
-    setEmail(await fetchEmailPreview(reservation.id));
-  }, { intervalMs: 2000, enabled: complete && !emailDone && !emailTimedOut });
+    try {
+      setEmail(await fetchEmailPreview(reservation.id));
+    } catch (error) {
+      if (!redirectIfUnauthorized(error)) throw error;
+    }
+  }, { intervalMs: 2000, enabled: complete && !emailDone && !emailTimedOut && !redirecting });
+
+  const emailTitle = email?.status === 'FAILED'
+    ? 'No pudimos enviarte el correo'
+    : emailTimedOut && !emailDone
+      ? 'Esto está tardando más de lo normal'
+      : 'Te enviamos un correo';
 
   return (
     <div className={styles.confirmation}>
@@ -83,7 +115,7 @@ export function TicketsConfirmation({ reservation }: { reservation: Reservation 
             {tickets.map((ticket) => <TicketCard key={ticket.id} ticket={ticket} />)}
           </div>
           <div className={styles.emailBlock}>
-            <h3>Te enviamos un correo</h3>
+            <h3>{emailTitle}</h3>
             <EmailPreview email={email} />
           </div>
         </div>
