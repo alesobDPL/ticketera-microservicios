@@ -8,6 +8,7 @@
 }
 
 .logo {
+  flex-shrink: 0;
   font: var(--font-bold) calc(var(--font-size-base) * 1.5) / var(--line-height) var(--font-heading);
 }
 
@@ -28,18 +29,27 @@
   flex-shrink: 0;
 }
 
+/*
+ * `.session` se aplana con `display: contents`: `.user`/`.signOut` (o el
+ * enlace "Entrar" cuando no hay sesión) pasan a ser hijos flex directos de
+ * `.bar`. Así cada uno controla su propio `flex-shrink` y el único que cede
+ * espacio es `.user`, que nunca baja de `min-inline-size` (nunca 0).
+ */
 .session {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-12);
+  display: contents;
+}
+
+.session > :first-child {
   margin-inline-start: auto;
-  min-inline-size: 0;
+}
+
+.session > .link {
+  flex-shrink: 0;
 }
 
 .user {
   flex: 1 1 auto;
-  min-inline-size: 0;
+  min-inline-size: 1rem;
   max-inline-size: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -48,6 +58,7 @@
 
 .signOut {
   flex-shrink: 0;
+  margin-inline-start: var(--space-12);
   padding: var(--space-4) var(--space-8);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -66,19 +77,20 @@
 @media (max-width: 767px) {
   .bar {
     justify-content: space-between;
-    gap: var(--space-16);
-    padding-inline: var(--space-16);
+    gap: var(--space-4);
+    padding-inline: var(--space-8);
   }
 
   .nav {
-    gap: var(--space-12);
+    gap: var(--space-4);
   }
 
-  .session {
-    gap: var(--space-8);
+  .signOut {
+    margin-inline-start: var(--space-4);
   }
 
   .user {
     max-inline-size: 5rem;
+    min-inline-size: 1rem;
   }
 }
