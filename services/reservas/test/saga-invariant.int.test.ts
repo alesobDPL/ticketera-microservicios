@@ -178,9 +178,9 @@ describe('Invariante de la saga de pago', () => {
           .executeTakeFirst();
       }
       expect(processed).toBeDefined();
-      const row = await db
+      const { refund_status: refundStatus, ...row } = await db
         .selectFrom('reservations')
-        .select(['status', 'status_reason'])
+        .select(['status', 'status_reason', 'refund_status'])
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
       const seat = await db
@@ -212,13 +212,14 @@ describe('Invariante de la saga de pago', () => {
         expect(seat).toEqual({ status: 'available', reservation_id: null });
         expect(events).toEqual([{ type: MESSAGE_TYPES.RESERVATION_EXPIRED }]);
         expect(result.expired).toBe(1);
-        expect(
-          log.mock.calls.some(
-            ([line]) =>
-              String(line).includes('"level":50') &&
-              String(line).includes(message.messageId),
-          ),
-        ).toBe(true);
+        expect(refundStatus).toBe('requested');
+        const refunds = await db
+          .selectFrom('outbox')
+          .select('id')
+          .where('type', '=', MESSAGE_TYPES.PAYMENTS_REFUND)
+          .where(sql<string>`payload->'payload'->>'reservationId'`, '=', id)
+          .execute();
+        expect(refunds).toHaveLength(1);
       }
       for (const query of invariant)
         expect((await sql.raw(query).execute(db)).rows).toEqual([]);

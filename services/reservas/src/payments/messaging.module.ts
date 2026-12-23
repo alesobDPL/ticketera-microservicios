@@ -42,6 +42,7 @@ export class MessagingRuntime
             bindings: [
               MESSAGE_TYPES.PAYMENT_APPROVED,
               MESSAGE_TYPES.PAYMENT_REJECTED,
+              MESSAGE_TYPES.PAYMENT_REFUNDED,
             ],
             prefetch: 10,
           },
