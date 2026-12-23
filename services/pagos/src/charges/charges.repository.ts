@@ -55,6 +55,16 @@ export class ChargesRepository {
     });
   }
 
+  async findByReservation(
+    reservationId: string,
+  ): Promise<Charge | undefined> {
+    return this.db
+      .selectFrom('charges')
+      .selectAll()
+      .where('reservation_id', '=', reservationId)
+      .executeTakeFirst();
+  }
+
   async recordAttempt(
     chargeId: string,
     lastError: string | null,

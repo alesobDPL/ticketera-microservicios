@@ -19,6 +19,7 @@ import type { PagosConfig } from './config';
 import { PagosDatabase } from './db/database';
 import { ChargeExecutor } from './charges/charge.executor';
 import { ChargeHandler } from './charges/charge.handler';
+import type { ChargeResult } from './charges/charges.repository';
 import { ChargesRepository } from './charges/charges.repository';
 import { CircuitBreaker } from './charges/circuit-breaker';
 import { PasarelaClient } from './charges/pasarela.client';
@@ -28,6 +29,8 @@ import {
   AMQP_CONNECTION,
   RabbitmqHealthIndicator,
 } from './health/rabbitmq.indicator';
+import { RefundHandler, type RefundResult } from './refunds/refund.handler';
+import { RefundsRepository } from './refunds/refunds.repository';
 
 export const CIRCUIT_BREAKER = Symbol('CIRCUIT_BREAKER');
 
@@ -38,7 +41,8 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly config: PagosConfig,
     private readonly db: PagosDatabase,
     private readonly connection: ReturnType<typeof createAmqpConnection>,
-    private readonly handler: ChargeHandler,
+    private readonly chargeHandler: ChargeHandler,
+    private readonly refundHandler: RefundHandler,
     private readonly logger: Logger,
   ) {}
 
@@ -58,12 +62,20 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
           queue: {
             service: 'pagos',
             queue: 'commands',
-            bindings: [MESSAGE_TYPES.PAYMENTS_CHARGE],
+            bindings: [
+              MESSAGE_TYPES.PAYMENTS_CHARGE,
+              MESSAGE_TYPES.PAYMENTS_REFUND,
+            ],
             prefetch: 1,
           },
-          begin: (envelope) => this.handler.begin(envelope),
+          begin: (envelope) =>
+            envelope.type === MESSAGE_TYPES.PAYMENTS_REFUND
+              ? this.refundHandler.begin(envelope)
+              : this.chargeHandler.begin(envelope),
           finish: (trx, envelope, result) =>
-            this.handler.finish(trx, envelope, result),
+            envelope.type === MESSAGE_TYPES.PAYMENTS_REFUND
+              ? this.refundHandler.finish(trx, envelope, result as RefundResult)
+              : this.chargeHandler.finish(trx, envelope, result as ChargeResult),
         },
       ],
     });
@@ -85,6 +97,7 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
     PostgresHealthIndicator,
     RabbitmqHealthIndicator,
     ChargesRepository,
+    RefundsRepository,
   ],
 })
 export class AppModule {
@@ -157,19 +170,44 @@ export class AppModule {
           ) => new ChargeHandler(charges, executor, logger.logger),
         },
         {
+          provide: RefundHandler,
+          inject: [ChargesRepository, RefundsRepository, PasarelaClient, PinoLogger],
+          useFactory: (
+            charges: ChargesRepository,
+            refunds: RefundsRepository,
+            pasarela: PasarelaClient,
+            logger: PinoLogger,
+          ) =>
+            new RefundHandler(
+              charges,
+              refunds,
+              pasarela,
+              logger.logger,
+              config.CHARGE_RETRY_BASE_DELAY_MS,
+            ),
+        },
+        {
           provide: MessagingRuntime,
-          inject: [PagosDatabase, AMQP_CONNECTION, ChargeHandler, PinoLogger],
+          inject: [
+            PagosDatabase,
+            AMQP_CONNECTION,
+            ChargeHandler,
+            RefundHandler,
+            PinoLogger,
+          ],
           useFactory: (
             db: PagosDatabase,
             connection: ReturnType<typeof createAmqpConnection>,
-            handler: ChargeHandler,
+            chargeHandler: ChargeHandler,
+            refundHandler: RefundHandler,
             logger: PinoLogger,
           ) =>
             new MessagingRuntime(
               config,
               db,
               connection,
-              handler,
+              chargeHandler,
+              refundHandler,
               logger.logger,
             ),
         },
