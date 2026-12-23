@@ -23,6 +23,8 @@ const NOTIFY_INTERVAL_MS = 3_600_000;
 
 interface MailpitAttachment {
   ContentID: string;
+  ContentType: string;
+  FileName: string;
 }
 
 interface MailpitSummary {
@@ -32,7 +34,13 @@ interface MailpitSummary {
 }
 
 interface MailpitDetail {
-  Attachments: MailpitAttachment[];
+  // Mailpit separa los adjuntos "sueltos" (Attachments) de las imágenes
+  // referenciadas por cid desde el HTML (Inline). El QR del correo es de
+  // este segundo tipo: nodemailer lo marca como `inline` automáticamente
+  // en cuanto el adjunto declara `contentType: image/*` junto con `cid`
+  // (ver Mailer.send / mail-composer de nodemailer), que es justamente lo
+  // que agrega CA6.
+  Inline: MailpitAttachment[];
 }
 
 async function freePort(): Promise<number> {
@@ -222,8 +230,16 @@ describe('Despachador de correos a Mailpit', () => {
     expect(messages[0]?.Subject).toBe('Tus entradas para Gala de Verano');
 
     const detail = await mailpitMessage(messages[0]!.ID);
-    const cids = detail.Attachments.map((attachment) => attachment.ContentID).sort();
+    const cids = detail.Inline.map((attachment) => attachment.ContentID).sort();
     expect(cids).toEqual([ticketA, ticketB].sort());
+    // El QR debe reconocerse como imagen en cualquier cliente de correo:
+    // contentType y filename explícitos en el adjunto (CA6). Mailpit los
+    // clasifica como "Inline" (no "Attachments") precisamente porque ahora
+    // declaran un contentType de imagen junto al cid.
+    for (const attachment of detail.Inline) {
+      expect(attachment.ContentType).toBe('image/png');
+      expect(attachment.FileName).toMatch(/^entrada-TK-[0-9A-F]{8}\.png$/);
+    }
 
     const secondRun = await dispatcher.runOnce();
     expect(secondRun).toBe(0);
@@ -280,7 +296,7 @@ describe('Despachador de correos a Mailpit', () => {
     expect(await mailpitMessages()).toHaveLength(0);
   });
 
-  it('si Mailpit está caído, reintenta hasta que vuelve a estar disponible', async () => {
+  it('si Mailpit está caído y se recupera dentro de la ventana de reintentos, envía el correo una sola vez (CA9)', async () => {
     const reservationId = randomUUID();
     const ticketId = await seedTicket(reservationId, 'F1');
     const notificationId = await seedNotification({
@@ -304,18 +320,28 @@ describe('Despachador de correos a Mailpit', () => {
     expect(whileDown.attempts).toBe(1);
     expect(whileDown.last_error).toBeTruthy();
     expect(whileDown.last_error).not.toContain('recupera@demo.local');
+    // El primer intento fallido deja la fila en espera (CA5): no es
+    // elegible de nuevo hasta que venza next_attempt_at.
+    expect(whileDown.next_attempt_at).toBeInstanceOf(Date);
+    expect(whileDown.next_attempt_at!.getTime()).toBeGreaterThan(Date.now());
+    expect(await dispatcher.runOnce()).toBe(0);
 
     mailpit = await startMailpit(smtpPort, httpPort);
     mailpitRunning = true;
 
-    const processedAfterRecovery = await dispatcher.runOnce();
-    expect(processedAfterRecovery).toBe(1);
-
-    const recovered = await db
-      .selectFrom('notifications')
-      .selectAll()
-      .where('id', '=', notificationId)
-      .executeTakeFirstOrThrow();
+    // Reintenta con temporizadores reales (sin fake timers) hasta que pasa
+    // la espera creciente y Mailpit vuelve a estar disponible: el correo
+    // debe salir exactamente una vez, nunca duplicado.
+    const recovered = await eventually(async () => {
+      const processed = await dispatcher.runOnce();
+      if (processed === 0) return undefined;
+      const row = await db
+        .selectFrom('notifications')
+        .selectAll()
+        .where('id', '=', notificationId)
+        .executeTakeFirstOrThrow();
+      return row.status === 'SENT' ? row : undefined;
+    }, 'el reintento tras la recuperación de Mailpit');
     expect(recovered.status).toBe('SENT');
 
     const messages = await eventually(async () => {
@@ -325,7 +351,7 @@ describe('Despachador de correos a Mailpit', () => {
     expect(messages).toHaveLength(1);
   });
 
-  it('marca la notificación como FAILED exactamente en el quinto intento fallido', async () => {
+  it('espera cada vez más entre reintentos y marca FAILED solo tras agotar los 5 intentos (CA8)', async () => {
     const reservationId = randomUUID();
     const ticketId = await seedTicket(reservationId, 'F1');
     const notificationId = await seedNotification({
@@ -337,7 +363,12 @@ describe('Despachador de correos a Mailpit', () => {
     await mailpit.stop();
     mailpitRunning = false;
 
+    // Espera creciente esperada tras cada uno de los primeros 4 intentos
+    // fallidos (índice 0 = tras el 1º, ... índice 3 = tras el 4º).
+    const expectedDelaysMs = [10_000, 30_000, 120_000, 300_000];
+
     for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const startedAt = Date.now();
       const processed = await dispatcher.runOnce();
       expect(processed).toBe(1);
 
@@ -347,11 +378,122 @@ describe('Despachador de correos a Mailpit', () => {
         .where('id', '=', notificationId)
         .executeTakeFirstOrThrow();
       expect(notification.attempts).toBe(attempt);
-      expect(notification.status).toBe(attempt < 5 ? 'PENDING' : 'FAILED');
+
+      if (attempt < 5) {
+        expect(notification.status).toBe('PENDING');
+        const expectedNextAttemptAt = startedAt + expectedDelaysMs[attempt - 1]!;
+        // Margen de tolerancia por el tiempo real que toma la propia
+        // corrida (sin fake timers): basta con que la espera no sea menor
+        // que la esperada.
+        expect(notification.next_attempt_at).toBeInstanceOf(Date);
+        expect(notification.next_attempt_at!.getTime()).toBeGreaterThanOrEqual(
+          expectedNextAttemptAt - 500,
+        );
+
+        // Mientras no venza next_attempt_at, una pasada inmediata no debe
+        // volver a reintentar esta misma fila.
+        expect(await dispatcher.runOnce()).toBe(0);
+
+        // Simula, sin fake timers, que ya pasó la espera creciente hasta
+        // el próximo intento (esperar minutos reales haría la prueba
+        // impracticable): se adelanta el dato guardado por el propio
+        // despachador, no el reloj del proceso.
+        await db
+          .updateTable('notifications')
+          .set({ next_attempt_at: new Date() })
+          .where('id', '=', notificationId)
+          .execute();
+      } else {
+        expect(notification.status).toBe('FAILED');
+        expect(notification.next_attempt_at).toBeNull();
+      }
     }
 
     // Deja Mailpit disponible otra vez para no afectar a otras pruebas.
     mailpit = await startMailpit(smtpPort, httpPort);
     mailpitRunning = true;
   });
+
+  it(
+    'no se cae ni duplica el correo si el SMTP está colgado (lento / sin saludo) (CA7)',
+    async () => {
+      const reservationId = randomUUID();
+      const ticketId = await seedTicket(reservationId, 'F1');
+      const notificationId = await seedNotification({
+        reservationId,
+        recipient: 'colgado@demo.local',
+        ticketIds: [ticketId],
+      });
+
+      const hangingPort = await freePort();
+      const hangingServer = createTcpServer((socket) => {
+        // Acepta la conexión TCP pero nunca envía el saludo SMTP ("220 ...")
+        // ni ningún otro dato: simula un servidor colgado para comprobar
+        // que los tiempos de espera explícitos de nodemailer (CA2) evitan
+        // que el despachador quede bloqueado.
+        socket.on('error', () => {});
+      });
+      hangingServer.listen(hangingPort, '127.0.0.1');
+      await once(hangingServer, 'listening');
+
+      const hangingConfig = readConfig({
+        DATABASE_URL: postgres.getConnectionUri(),
+        RABBITMQ_URL: 'amqp://127.0.0.1:1',
+        SMTP_URL: `smtp://127.0.0.1:${hangingPort}`,
+        TICKET_HMAC_SECRET,
+        NOTIFY_INTERVAL_MS: String(NOTIFY_INTERVAL_MS),
+        LOG_LEVEL: 'info',
+      });
+      const hangingApp = await createApp(hangingConfig);
+      await hangingApp.init();
+      const hangingDispatcher = hangingApp.get(NotificationDispatcher);
+
+      try {
+        const startedAt = Date.now();
+        const processed = await hangingDispatcher.runOnce();
+        const elapsedMs = Date.now() - startedAt;
+
+        expect(processed).toBe(1);
+        // Los valores por defecto de nodemailer son de minutos; con los
+        // tiempos explícitos y cortos del encargo, todo el ciclo (reclamo +
+        // intento de envío + marcar el resultado) debe resolverse en
+        // segundos, nunca quedarse colgado.
+        expect(elapsedMs).toBeLessThan(15_000);
+      } finally {
+        await hangingApp.close();
+        await new Promise<void>((resolve) => hangingServer.close(() => resolve()));
+      }
+
+      const afterHang = await db
+        .selectFrom('notifications')
+        .selectAll()
+        .where('id', '=', notificationId)
+        .executeTakeFirstOrThrow();
+      expect(afterHang.status).toBe('PENDING');
+      expect(afterHang.attempts).toBe(1);
+      expect(afterHang.next_attempt_at).toBeInstanceOf(Date);
+      expect(afterHang.next_attempt_at!.getTime()).toBeGreaterThan(Date.now());
+
+      // El proceso sigue vivo (no se cayó): se puede seguir usando la
+      // misma base de datos y el mismo despachador principal. Se adelanta
+      // la espera para no tener que esperar minutos reales, y se comprueba
+      // que el correo sale exactamente una vez (sin duplicados) una vez
+      // que el SMTP vuelve a responder (Mailpit).
+      await db
+        .updateTable('notifications')
+        .set({ next_attempt_at: new Date() })
+        .where('id', '=', notificationId)
+        .execute();
+
+      const processedAfterRecovery = await dispatcher.runOnce();
+      expect(processedAfterRecovery).toBe(1);
+
+      const messages = await eventually(async () => {
+        const found = await mailpitMessages();
+        return found.length === 1 ? found : undefined;
+      }, 'el correo enviado tras recuperarse del SMTP colgado');
+      expect(messages).toHaveLength(1);
+    },
+    60_000,
+  );
 });

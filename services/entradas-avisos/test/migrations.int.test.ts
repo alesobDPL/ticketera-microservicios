@@ -89,6 +89,7 @@ describe('Migraciones de entradas y avisos', () => {
       last_error: null,
       created_at: expect.any(Date),
       sent_at: null,
+      next_attempt_at: null,
     });
     await expect(
       db
@@ -128,7 +129,30 @@ describe('Migraciones de entradas y avisos', () => {
             /\(created_at\) WHERE \(status = 'PENDING'::text\)/,
           ),
         },
+        {
+          indexdef: expect.stringMatching(
+            /\(next_attempt_at\) WHERE \(status = 'PENDING'::text\)/,
+          ),
+        },
       ]),
     );
+  });
+
+  it('agrega next_attempt_at a notifications (migración 0002) y la deja nula por defecto', async () => {
+    const email = notification();
+    const row = await db
+      .insertInto('notifications')
+      .values(email)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    expect(row.next_attempt_at).toBeNull();
+
+    const updated = await db
+      .updateTable('notifications')
+      .set({ next_attempt_at: new Date('2030-01-01T00:00:00.000Z') })
+      .where('id', '=', email.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    expect(updated.next_attempt_at).toEqual(new Date('2030-01-01T00:00:00.000Z'));
   });
 });
