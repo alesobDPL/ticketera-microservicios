@@ -132,6 +132,30 @@ services:
       timeout: 3s
       retries: 20
 
+  entradas-avisos:
+    build:
+      context: .
+      dockerfile: services/entradas-avisos/Dockerfile
+    environment:
+      PORT: "4004"
+      DATABASE_URL: postgres://entradas:${ENTRADAS_DB_PASSWORD}@postgres:5432/entradas_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      SMTP_URL: smtp://mailpit:1025
+      TICKET_HMAC_SECRET: ${TICKET_HMAC_SECRET}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   gateway:
     build:
       context: .
@@ -144,6 +168,8 @@ services:
       EVENTOS_TIMEOUT_MS: ${EVENTOS_TIMEOUT_MS}
       RESERVAS_URL: http://reservas:4002
       RESERVAS_TIMEOUT_MS: ${RESERVAS_TIMEOUT_MS:-3000}
+      ENTRADAS_AVISOS_URL: http://entradas-avisos:4004
+      ENTRADAS_AVISOS_TIMEOUT_MS: ${ENTRADAS_AVISOS_TIMEOUT_MS:-3000}
       JWT_SECRET: ${JWT_SECRET}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       FIXED_LOGIN_ENABLED: ${FIXED_LOGIN_ENABLED:-true}
@@ -167,6 +193,8 @@ services:
       eventos:
         condition: service_healthy
       reservas:
+        condition: service_healthy
+      entradas-avisos:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/ready"]
