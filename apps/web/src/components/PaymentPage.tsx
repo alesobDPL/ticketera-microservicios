@@ -9,6 +9,7 @@ import { usePolling } from '../lib/use-polling';
 import { InlineError } from './InlineError';
 import { PaymentStatus } from './PaymentStatus';
 import { Skeleton } from './Skeleton';
+import { TicketsConfirmation } from './TicketsConfirmation';
 import styles from './PaymentPage.module.css';
 
 type PaymentData =
@@ -100,9 +101,13 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
               <p>{formatEventDate(payment.event.startsAt)}</p>
             </header>
           )}
-          <PaymentStatus reservation={payment.reservation} delayed={processing && delayed} />
+          {payment.reservation?.status === 'CONFIRMED' ? (
+            <TicketsConfirmation reservation={payment.reservation} />
+          ) : (
+            <PaymentStatus reservation={payment.reservation} delayed={processing && delayed} />
+          )}
           {connection}
-          {payment.reservation && (
+          {payment.reservation && payment.reservation.status !== 'CONFIRMED' && (
             <section className={styles.summary} aria-label="Resumen de compra">
               <dl>
                 <div>
@@ -110,7 +115,7 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
                   <dd>{payment.reservation.seats.map(({ label }) => label).join(', ')}</dd>
                 </div>
                 <div>
-                  <dt>{payment.reservation.status === 'CONFIRMED' ? 'Total pagado' : 'Total'}</dt>
+                  <dt>Total</dt>
                   <dd>{formatClp(payment.reservation.totalClp)}</dd>
                 </div>
               </dl>
