@@ -12,6 +12,10 @@ const configSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  CHARGE_RETRY_BASE_DELAY_MS: z.coerce.number().int().positive().default(1000),
+  CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().positive().default(4),
+  CIRCUIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  CIRCUIT_OPEN_MS: z.coerce.number().int().positive().default(15_000),
   LOG_LEVEL: z
     .enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])
     .default('info'),

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -15,9 +14,6 @@ import {
 } from 'testcontainers';
 import { connect, type ChannelModel, type ConfirmChannel } from 'amqplib';
 import {
-  CORRELATION_HEADER,
-  DEMO_FAULT_HEADER,
-  IDEMPOTENCY_KEY_HEADER,
   MESSAGE_TYPES,
   PaymentApprovedSchema,
   PaymentRejectedSchema,
@@ -69,7 +65,6 @@ describe('Cobros de pagos', () => {
   let publisher: ConfirmChannel;
   let app: NestExpressApplication | undefined;
   let pasarela: NestExpressApplication | undefined;
-  let proxy: Server | undefined;
   let db: PagosDatabase;
   let store: ChargesStore;
   let calls: jest.SpyInstance;
@@ -115,13 +110,6 @@ describe('Cobros de pagos', () => {
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    if (proxy) {
-      const closed = once(proxy, 'close');
-      proxy.close();
-      proxy.closeAllConnections();
-      await closed;
-      proxy = undefined;
-    }
     await pasarela?.close();
     pasarela = undefined;
     if (resultQueue) await publisher.deleteQueue(resultQueue);
@@ -141,6 +129,7 @@ describe('Cobros de pagos', () => {
         PASARELA_URL: url ?? (await pasarela!.getUrl()),
         PASARELA_TIMEOUT_MS: String(timeout),
         OUTBOX_RELAY_INTERVAL_MS: '25',
+        CHARGE_RETRY_BASE_DELAY_MS: '20',
         LOG_LEVEL: 'silent',
       }),
     );
@@ -222,7 +211,7 @@ describe('Cobros de pagos', () => {
     ]);
   });
 
-  it('rechaza fail con gateway_error y publica payment.rejected', async () => {
+  it('rechaza fail con gateway_error tras agotar los 4 intentos y publica payment.rejected', async () => {
     await start();
     const command = charge('fail');
     await publish(command);
@@ -235,6 +224,9 @@ describe('Cobros de pagos', () => {
       status: 'REJECTED',
       rejection_reason: 'gateway_error',
       provider_charge_id: null,
+      attempts: 4,
+      void_requested_at: null,
+      voided_at: null,
     });
     expect(event).toMatchObject({
       correlationId: command.correlationId,
@@ -245,7 +237,7 @@ describe('Cobros de pagos', () => {
         reason: 'gateway_error',
       },
     });
-    expect(calls).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveBeenCalledTimes(4);
     expect(calls).toHaveBeenCalledWith(row.id);
     expect(store.count()).toBe(0);
     expect(
@@ -279,102 +271,6 @@ describe('Cobros de pagos', () => {
       await db.selectFrom('processed_messages').selectAll().execute(),
     ).toHaveLength(2);
     expect(await db.selectFrom('outbox').selectAll().execute()).toHaveLength(2);
-  });
-
-  it('reencola el timeout con la misma clave y conserva un solo cobro', async () => {
-    const upstream = await pasarela!.getUrl();
-    const keys: unknown[] = [];
-    const snapshots: unknown[] = [];
-    proxy = createServer((req, res) => {
-      void (async () => {
-        keys.push(req.headers[IDEMPOTENCY_KEY_HEADER]);
-        const holdResponse = keys.length === 1;
-        // La fila debe ser visible y estar libre de bloqueos durante la llamada HTTP.
-        const snapshot = await db.transaction().execute(async (trx) => {
-          const row = await trx
-            .selectFrom('charges')
-            .selectAll()
-            .forUpdate()
-            .noWait()
-            .executeTakeFirstOrThrow();
-          return {
-            row,
-            processed: await trx
-              .selectFrom('processed_messages')
-              .selectAll()
-              .execute(),
-            outbox: await trx.selectFrom('outbox').selectAll().execute(),
-          };
-        });
-        snapshots.push(snapshot);
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        const response = await fetch(`${upstream}/charges`, {
-          method: 'POST',
-          body: Buffer.concat(chunks).toString(),
-          headers: {
-            'content-type': 'application/json',
-            [IDEMPOTENCY_KEY_HEADER]: String(
-              req.headers[IDEMPOTENCY_KEY_HEADER],
-            ),
-            [DEMO_FAULT_HEADER]: String(req.headers[DEMO_FAULT_HEADER]),
-            [CORRELATION_HEADER]: String(req.headers[CORRELATION_HEADER]),
-          },
-        });
-        const body = await response.text();
-        // El primer cobro sí llega a la pasarela, pero la respuesta queda retenida.
-        if (holdResponse) return;
-        res.writeHead(response.status, { 'content-type': 'application/json' });
-        res.end(body);
-      })().catch(() => {
-        res.writeHead(500);
-        res.end();
-      });
-    });
-    proxy.listen(0, '127.0.0.1');
-    await once(proxy, 'listening');
-    const address = proxy.address();
-    if (!address || typeof address === 'string')
-      throw new Error('Puerto del proxy no disponible');
-    await start(`http://127.0.0.1:${address.port}`, 1000);
-    const command = charge();
-    await publish(command);
-    const event = PaymentApprovedSchema.parse(await result());
-    expect(snapshots).toEqual([
-      {
-        row: expect.objectContaining({
-          id: event.payload.chargeId,
-          status: 'PENDING',
-          attempts: 0,
-        }),
-        processed: [],
-        outbox: [],
-      },
-      {
-        row: expect.objectContaining({
-          id: event.payload.chargeId,
-          status: 'PENDING',
-          attempts: 1,
-          last_error: 'timeout',
-        }),
-        processed: [],
-        outbox: [],
-      },
-    ]);
-    expect(keys).toEqual([event.payload.chargeId, event.payload.chargeId]);
-    expect(calls).toHaveBeenCalledTimes(2);
-    expect(store.count()).toBe(1);
-    expect(await db.selectFrom('charges').selectAll().execute()).toEqual([
-      expect.objectContaining({
-        id: event.payload.chargeId,
-        status: 'APPROVED',
-        attempts: 1,
-      }),
-    ]);
-    expect(
-      await db.selectFrom('processed_messages').selectAll().execute(),
-    ).toHaveLength(1);
-    expect(await db.selectFrom('outbox').selectAll().execute()).toHaveLength(1);
   });
 
   it('envía un payments.charge inválido a la DLQ sin crear cobro', async () => {

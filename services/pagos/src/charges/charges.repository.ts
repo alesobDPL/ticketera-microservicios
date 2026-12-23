@@ -55,7 +55,10 @@ export class ChargesRepository {
     });
   }
 
-  async recordUncertainty(chargeId: string, lastError: string): Promise<void> {
+  async recordAttempt(
+    chargeId: string,
+    lastError: string | null,
+  ): Promise<void> {
     await this.db
       .updateTable('charges')
       .set((eb) => ({
@@ -65,6 +68,19 @@ export class ChargesRepository {
       }))
       .where('id', '=', chargeId)
       .where('status', '=', 'PENDING')
+      .execute();
+  }
+
+  async requestVoid(chargeId: string): Promise<void> {
+    await this.db
+      .updateTable('charges')
+      .set({
+        void_requested_at: sql<Date>`now()`,
+        updated_at: sql<Date>`now()`,
+      })
+      .where('id', '=', chargeId)
+      .where('status', '=', 'PENDING')
+      .where('void_requested_at', 'is', null)
       .execute();
   }
 
@@ -81,17 +97,28 @@ export class ChargesRepository {
     const existing = finalResult(charge);
     if (existing) return existing;
 
+    // Ninguna confirmación tardía puede cerrar en APPROVED un cobro ya anulado.
+    const outcome: ChargeResult =
+      charge.void_requested_at !== null && result.status === 'approved'
+        ? { chargeId: result.chargeId, status: 'rejected', reason: 'timeout' }
+        : result;
+
     await trx
       .updateTable('charges')
       .set({
-        status: result.status === 'approved' ? 'APPROVED' : 'REJECTED',
+        status: outcome.status === 'approved' ? 'APPROVED' : 'REJECTED',
         provider_charge_id:
-          result.status === 'approved' ? result.providerChargeId : null,
-        rejection_reason: result.status === 'rejected' ? result.reason : null,
+          outcome.status === 'approved' ? outcome.providerChargeId : null,
+        rejection_reason:
+          outcome.status === 'rejected' ? outcome.reason : null,
+        voided_at:
+          outcome.status === 'rejected' && outcome.voided
+            ? sql<Date>`now()`
+            : null,
         updated_at: sql<Date>`now()`,
       })
       .where('id', '=', result.chargeId)
       .execute();
-    return result;
+    return outcome;
   }
 }
