@@ -47,7 +47,7 @@
   color: var(--payment-rejected-fg);
 }
 
-.region:is([data-state='expired'], [data-state='inactive']) :is(.title, .icon),
+.region:is([data-state='expired'], [data-state='expired_refunding'], [data-state='expired_refunded'], [data-state='inactive']) :is(.title, .icon),
 .delayed {
   color: var(--payment-expired-fg);
 }

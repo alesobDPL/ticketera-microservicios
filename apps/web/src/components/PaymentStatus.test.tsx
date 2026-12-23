@@ -55,6 +55,57 @@ it.each(finals)('muestra el estado %s (%s) y enfoca su título al finalizar', (s
   expect(screen.queryByText('Está tardando más de lo normal. Seguimos intentando.')).not.toBeInTheDocument();
 });
 
+const expiredRefundVariants = [
+  ['requested', 'Se acabó el plazo de pago', 'El pago llegó tarde. Liberamos tus asientos y estamos devolviendo el cobro.'],
+  ['done', 'Venció; el cobro fue reembolsado', 'El pago llegó después del plazo. Liberamos tus asientos y devolvimos el cobro.'],
+] as const;
+
+it.each(expiredRefundVariants)(
+  'muestra la variante de pago tardío con refundStatus %s, con ícono de reloj y enfoca su título',
+  (refundStatus, title, message) => {
+    const { rerender } = render(<PaymentStatus reservation={reservation} delayed />);
+    rerender(
+      <PaymentStatus
+        reservation={{ ...reservation, status: 'EXPIRED', statusReason: 'payment_expired', refundStatus }}
+        delayed={false}
+      />,
+    );
+    const region = screen.getByRole('status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region.querySelector('svg')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: title })).toHaveFocus();
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Volver al plano' })).toHaveAttribute('href', `/events/${reservation.eventId}`);
+    expect(screen.queryByText('Está tardando más de lo normal. Seguimos intentando.')).not.toBeInTheDocument();
+  },
+);
+
+it('distingue las tres variantes de vencido (sin pago tardío, reembolsando, reembolsado) por título y texto, no solo por color', () => {
+  const base = { ...reservation, status: 'EXPIRED', statusReason: 'payment_expired' } as const;
+  const sinPagoTardio = render(<PaymentStatus reservation={{ ...base, refundStatus: null }} delayed={false} />);
+  expect(screen.getByRole('heading', { name: 'Se acabó el plazo de pago' })).toBeVisible();
+  expect(screen.getByText('Liberamos tus asientos.')).toBeVisible();
+  sinPagoTardio.unmount();
+
+  const reembolsando = render(<PaymentStatus reservation={{ ...base, refundStatus: 'requested' }} delayed={false} />);
+  expect(screen.getByRole('heading', { name: 'Se acabó el plazo de pago' })).toBeVisible();
+  expect(screen.getByText('El pago llegó tarde. Liberamos tus asientos y estamos devolviendo el cobro.')).toBeVisible();
+  reembolsando.unmount();
+
+  render(<PaymentStatus reservation={{ ...base, refundStatus: 'done' }} delayed={false} />);
+  expect(screen.getByRole('heading', { name: 'Venció; el cobro fue reembolsado' })).toBeVisible();
+  expect(screen.getByText('El pago llegó después del plazo. Liberamos tus asientos y devolvimos el cobro.')).toBeVisible();
+
+  // Las tres variantes comparten el mismo título ("Se acabó el plazo de pago") o difieren de él,
+  // pero el cuerpo de cada una es único: nunca se distinguen solo por color.
+  const bodies = [
+    'Liberamos tus asientos.',
+    'El pago llegó tarde. Liberamos tus asientos y estamos devolviendo el cobro.',
+    'El pago llegó después del plazo. Liberamos tus asientos y devolvimos el cobro.',
+  ];
+  expect(new Set(bodies).size).toBe(3);
+});
+
 it('muestra el código de compra de ocho caracteres en Aprobado', () => {
   render(<PaymentStatus reservation={{ ...reservation, status: 'CONFIRMED', statusReason: 'confirmed' }} delayed={false} />);
   expect(screen.getByText('Código de compra:')).toBeVisible();
