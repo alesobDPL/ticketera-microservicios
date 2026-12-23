@@ -79,6 +79,7 @@ export class ConfirmedHandler {
         messageId: envelope.messageId,
         type: envelope.type,
         correlationId: envelope.correlationId,
+        ticketCount: issued.length,
       },
       'Entradas emitidas',
     );

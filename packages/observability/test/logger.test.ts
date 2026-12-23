@@ -1,5 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { CORRELATION_HEADER, isCorrelationId } from '@ticketera/contracts';
+import {
+  CORRELATION_HEADER,
+  INTERNAL_USER_EMAIL_HEADER,
+  isCorrelationId,
+} from '@ticketera/contracts';
 import {
   createLoggerApp,
   expectRequestLogs,
@@ -81,6 +85,28 @@ test('redacta las cabeceras sensibles de petición y respuesta', async () => {
   for (const value of [cookie, authorization, responseCookie]) {
     expect(logLines.join('')).not.toContain(value);
   }
+});
+
+test('no expone el correo del comprador (x-user-email) en texto plano en los logs', async () => {
+  const { client, logLines } = fixture;
+  const buyerEmail = 'compradora.secreta@example.com';
+  await client
+    .get('/ping')
+    .set(INTERNAL_USER_EMAIL_HEADER, buyerEmail)
+    .set(CORRELATION_HEADER, incomingId)
+    .expect(200);
+
+  expect(logLines.map((line) => JSON.parse(line) as unknown)).toContainEqual(
+    expect.objectContaining({
+      msg: 'request completed',
+      req: expect.objectContaining({
+        headers: expect.objectContaining({
+          [INTERNAL_USER_EMAIL_HEADER]: '[Redacted]',
+        }),
+      }),
+    }),
+  );
+  expect(logLines.join('')).not.toContain(buyerEmail);
 });
 
 test.each(['/health/live', '/health/ready'])(

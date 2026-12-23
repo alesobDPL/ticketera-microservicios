@@ -77,6 +77,7 @@ export class AppModule implements NestModule {
               /^\/events\/[^/]+\/seats$/,
               /^\/reservations\/active$/,
               /^\/reservations\/[^/]+$/,
+              /^\/reservations\/[^/]+\/email$/,
               /^\/tickets$/,
             ],
           }),

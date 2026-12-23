@@ -27,6 +27,7 @@ export class AppModule {
             service: 'entradas-avisos',
             correlation: 'propagate',
             level: config.LOG_LEVEL,
+            debugPaths: [/^\/tickets$/, /^\/reservations\/[^/]+\/email$/],
           }),
         ),
         TicketsModule,

@@ -26,6 +26,7 @@ import { signTicket, verifyTicketPayload } from './ticket-code';
 import { TicketsRepository, type TicketRow } from './tickets.repository';
 
 const ownerEmailSchema = z.email();
+export const ticketIdSchema = z.uuid();
 
 /** Construye el cuerpo de error `{ error: { code, message } }` de `ApiErrorSchema`. */
 export function apiError(code: keyof typeof ERROR_CODES): HttpException {
@@ -36,6 +37,15 @@ export function apiError(code: keyof typeof ERROR_CODES): HttpException {
 /** Valida `x-user-email`; 400 `invalid_request` si falta o no es un correo válido. */
 export function requireOwnerEmail(headerValue: string | undefined): string {
   const result = ownerEmailSchema.safeParse(headerValue);
+  if (!result.success) {
+    throw apiError('invalid_request');
+  }
+  return result.data;
+}
+
+/** Valida que `id` tenga forma de UUID; 400 `invalid_request` si no. */
+export function requireUuid(id: string): string {
+  const result = ticketIdSchema.safeParse(id);
   if (!result.success) {
     throw apiError('invalid_request');
   }
@@ -70,7 +80,8 @@ export class TicketsController {
     @Param('id') id: string,
   ): Promise<TicketResponse> {
     const ownerEmail = requireOwnerEmail(emailHeader);
-    const row = await this.tickets.findByIdAndOwner(id, ownerEmail);
+    const ticketId = requireUuid(id);
+    const row = await this.tickets.findByIdAndOwner(ticketId, ownerEmail);
     if (!row) throw apiError('ticket_not_found');
     return { ticket: await this.toTicket(row) };
   }
@@ -83,11 +94,12 @@ export class TicketsController {
     @Body() body: unknown,
   ): Promise<TicketVerifyResponse> {
     const ownerEmail = requireOwnerEmail(emailHeader);
+    const ticketId = requireUuid(id);
     const parsedBody = TicketVerifyRequestSchema.safeParse(body);
     if (!parsedBody.success) throw apiError('invalid_request');
 
     // Orden exacto (encargo): dueño-o-404 → firma/id inválidos → demo_expired → UPDATE atómico.
-    const row = await this.tickets.findByIdAndOwner(id, ownerEmail);
+    const row = await this.tickets.findByIdAndOwner(ticketId, ownerEmail);
     if (!row) throw apiError('ticket_not_found');
 
     const verified = verifyTicketPayload(this.config.TICKET_HMAC_SECRET, parsedBody.data.qrPayload);
