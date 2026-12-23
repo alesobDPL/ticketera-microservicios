@@ -13,6 +13,8 @@ const reservation: Reservation = {
 };
 const reservationUrl = `/api/reservations/${reservation.id}`;
 const eventUrl = `/api/events/${event.id}`;
+const ticketsUrl = `/api/tickets?reservationId=${reservation.id}`;
+const emailUrl = `/api/reservations/${reservation.id}/email`;
 const request = jest.fn();
 const mockPush = jest.fn();
 const originalFetch = globalThis.fetch;
@@ -30,6 +32,8 @@ function setup(initial: Reservation | null = reservation) {
   request.mockImplementation(async (url: string) => {
     if (url === reservationUrl) return read();
     if (url === eventUrl) return response(200, { event });
+    if (url === ticketsUrl) return response(200, { tickets: [] });
+    if (url === emailUrl) return response(404);
     throw new Error(`Ruta inesperada ${url}`);
   });
   const view = render(<PaymentPage reservationId={reservation.id} />);
@@ -75,7 +79,7 @@ it('carga inmediatamente, muestra el evento y el resumen, sondea cada segundo y 
   update({ ...reservation, status: 'CONFIRMED', statusReason: 'confirmed' });
   await advance(1000);
   expect(screen.getByRole('heading', { name: 'Pago aprobado' })).toHaveFocus();
-  expect(screen.getByText('Total pagado')).toBeVisible();
+  expect(screen.getByText('Emitiendo entradas')).toBeVisible();
   expect(screen.getByText('295f1909', { exact: true })).toBeVisible();
   await advance(5000);
   expect(read).toHaveBeenCalledTimes(3);
