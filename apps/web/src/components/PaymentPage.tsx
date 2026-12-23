@@ -15,6 +15,10 @@ type PaymentData =
   | { reservation: Reservation; event: EventSummary }
   | { reservation: null; event: null };
 
+// Un pago tardío puede llegar y resolverse (incluido su reembolso) hasta este tiempo después
+// de que la reserva venció, así que el sondeo sigue activo durante esa ventana (decisión 17, F4).
+const LATE_PAYMENT_WATCH_MS = 60_000;
+
 async function readPayment(id: string, event?: EventSummary | null): Promise<PaymentData> {
   const reservation = await fetchReservation(id);
   if (!reservation) return { reservation: null, event: null };
@@ -36,7 +40,15 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
   const [redirecting, setRedirecting] = useState(false);
   const [delayed, setDelayed] = useState(false);
   const redirected = useRef(false);
-  const processing = payment?.reservation?.status === 'PAYMENT_PENDING';
+  const reservation = payment?.reservation;
+  const processing = reservation?.status === 'PAYMENT_PENDING';
+  const awaitingLatePayment = Boolean(
+    reservation
+    && reservation.status === 'EXPIRED'
+    && reservation.statusReason === 'payment_expired'
+    && reservation.refundStatus !== 'done'
+    && Date.now() < new Date(reservation.expiresAt).getTime() + LATE_PAYMENT_WATCH_MS,
+  );
 
   const redirectIfUnauthorized = useCallback((error: unknown) => {
     if (!isUnauthorized(error)) return false;
@@ -74,7 +86,7 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
     }
   }, {
     intervalMs: 1000,
-    enabled: initialComplete && !redirecting && (payment === undefined || processing),
+    enabled: initialComplete && !redirecting && (payment === undefined || processing || awaitingLatePayment),
   });
 
   useEffect(() => {

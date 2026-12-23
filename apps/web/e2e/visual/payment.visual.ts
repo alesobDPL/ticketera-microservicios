@@ -13,14 +13,16 @@ const reservation: Reservation = {
 };
 const path = `/reservations/${reservation.id}`;
 const states = [
-  'cargando', 'procesando', 'tardando', 'aprobado', 'rechazado', 'vencido', 'inactiva',
-  'no-encontrada', 'sin-conexion',
+  'cargando', 'procesando', 'tardando', 'aprobado', 'rechazado', 'vencido',
+  'vencido-reembolsando', 'vencido-reembolsado', 'inactiva', 'no-encontrada', 'sin-conexion',
 ] as const;
 const finals = {
-  aprobado: { status: 'CONFIRMED', statusReason: 'confirmed', title: 'Pago aprobado', action: 'Volver a eventos' },
-  rechazado: { status: 'CANCELLED', statusReason: 'payment_rejected', title: 'El pago fue rechazado', action: 'Volver al plano' },
-  vencido: { status: 'EXPIRED', statusReason: 'payment_expired', title: 'Se acabó el plazo de pago', action: 'Volver al plano' },
-  inactiva: { status: 'CANCELLED', statusReason: 'released', title: 'Esta reserva ya no está activa', action: 'Volver al plano' },
+  aprobado: { status: 'CONFIRMED', statusReason: 'confirmed', refundStatus: null, title: 'Pago aprobado', action: 'Volver a eventos' },
+  rechazado: { status: 'CANCELLED', statusReason: 'payment_rejected', refundStatus: null, title: 'El pago fue rechazado', action: 'Volver al plano' },
+  vencido: { status: 'EXPIRED', statusReason: 'payment_expired', refundStatus: null, title: 'Se acabó el plazo de pago', action: 'Volver al plano' },
+  'vencido-reembolsando': { status: 'EXPIRED', statusReason: 'payment_expired', refundStatus: 'requested', title: 'Se acabó el plazo de pago', action: 'Volver al plano' },
+  'vencido-reembolsado': { status: 'EXPIRED', statusReason: 'payment_expired', refundStatus: 'done', title: 'Venció; el cobro fue reembolsado', action: 'Volver al plano' },
+  inactiva: { status: 'CANCELLED', statusReason: 'released', refundStatus: null, title: 'Esta reserva ya no está activa', action: 'Volver al plano' },
 } as const;
 
 for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
@@ -70,8 +72,8 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
             await expect(main.getByRole('alert')).toHaveText('Sin conexión. Reintentando…');
             await expect(processing).toBeVisible();
           } else if (state !== 'procesando') {
-            const { status, statusReason, title, action } = finals[state];
-            current = { ...reservation, status, statusReason };
+            const { status, statusReason, refundStatus, title, action } = finals[state];
+            current = { ...reservation, status, statusReason, refundStatus };
             await page.clock.runFor(1_000);
             await expect(main.getByRole('heading', { name: title })).toBeFocused();
             await expect(main.getByRole('link', { name: action })).toBeVisible();
