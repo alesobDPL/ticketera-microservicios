@@ -124,7 +124,11 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 1440, height: 900 
             await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
             await expect(main.getByText(ticket.code)).toBeVisible();
           }
-          await expect(main.getByRole('heading', { name: 'Te enviamos un correo' })).toBeVisible();
+          if (state === 'correo-fallido') {
+            await expect(main.getByRole('heading', { name: 'No pudimos enviarte el correo' })).toBeVisible();
+          } else {
+            await expect(main.getByRole('heading', { name: 'Te enviamos un correo' })).toBeVisible();
+          }
           await expect(main.getByText(email.to)).toBeVisible();
           await expect(main.getByText(email.subject, { exact: true })).toBeVisible();
           if (state === 'correo-fallido') {

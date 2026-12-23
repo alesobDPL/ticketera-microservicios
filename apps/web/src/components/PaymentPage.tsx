@@ -85,9 +85,11 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
   }, [processing]);
 
   const connection = failures >= 2 && <InlineError message="Sin conexión. Reintentando…" />;
+  const confirmed = payment?.reservation?.status === 'CONFIRMED';
+  const mainClassName = confirmed ? `${styles.main} ${styles.wide}` : styles.main;
 
   return (
-    <main className={styles.main} aria-busy={!payment}>
+    <main className={mainClassName} aria-busy={!payment}>
       {payment === undefined ? (
         <>
           <Skeleton variant="default" />

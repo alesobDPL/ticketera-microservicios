@@ -5,6 +5,9 @@ import { TicketsConfirmation } from './TicketsConfirmation';
 
 jest.mock('../lib/tickets', () => ({ fetchTickets: jest.fn(), fetchEmailPreview: jest.fn() }));
 
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
+
 const mockFetchTickets = fetchTickets as jest.MockedFunction<typeof fetchTickets>;
 const mockFetchEmailPreview = fetchEmailPreview as jest.MockedFunction<typeof fetchEmailPreview>;
 
@@ -59,6 +62,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockFetchTickets.mockReset();
   mockFetchEmailPreview.mockReset();
+  mockPush.mockReset();
 });
 
 afterEach(() => {
@@ -167,4 +171,87 @@ it('muestra los asientos y el código de compra junto con el enlace "Volver a ev
   expect(screen.getByText('Tus asientos F7, F8 ya son tuyos.')).toBeVisible();
   expect(screen.getByText('295f1909', { exact: true })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Volver a eventos' })).toHaveAttribute('href', '/');
+});
+
+describe('CA3: el título del bloque de correo refleja su estado', () => {
+  it('muestra "No pudimos enviarte el correo" cuando el envío falló', async () => {
+    mockFetchTickets.mockResolvedValue(tickets);
+    mockFetchEmailPreview.mockResolvedValue({ ...email, status: 'FAILED', sentAt: null });
+
+    render(<TicketsConfirmation reservation={reservation} />);
+    await ready();
+
+    expect(screen.getByRole('heading', { name: 'No pudimos enviarte el correo' })).toBeVisible();
+    expect(screen.queryByText('Te enviamos un correo')).not.toBeInTheDocument();
+  });
+
+  it('muestra "Esto está tardando más de lo normal" cuando el correo lleva más de 30s pendiente', async () => {
+    mockFetchTickets.mockResolvedValue(tickets);
+    mockFetchEmailPreview.mockResolvedValue(null);
+
+    render(<TicketsConfirmation reservation={reservation} />);
+    await ready();
+    await advance(29_999);
+    expect(screen.queryByRole('heading', { name: 'Esto está tardando más de lo normal' })).not.toBeInTheDocument();
+
+    await advance(1);
+    expect(screen.getByRole('heading', { name: 'Esto está tardando más de lo normal' })).toBeVisible();
+  });
+});
+
+describe('CA4: un 401 durante el sondeo lleva al login en vez de sondear para siempre', () => {
+  const unauthorized = { status: 401, error: { code: 'unauthorized', message: 'Tu sesión terminó' } };
+  const loginUrl = `/login?motivo=sesion&next=/reservations/${reservation.id}`;
+
+  it('redirige al login si la carga inicial de entradas recibe un 401', async () => {
+    mockFetchTickets.mockRejectedValue(unauthorized);
+    mockFetchEmailPreview.mockResolvedValue(null);
+
+    render(<TicketsConfirmation reservation={reservation} />);
+    await ready();
+
+    expect(mockPush).toHaveBeenCalledWith(loginUrl);
+    expect(screen.queryByText('Tus entradas llegarán en unos segundos')).not.toBeInTheDocument();
+  });
+
+  it('redirige al login si el sondeo de entradas recibe un 401 y detiene los reintentos', async () => {
+    mockFetchTickets.mockResolvedValueOnce([]);
+    mockFetchTickets.mockRejectedValue(unauthorized);
+    mockFetchEmailPreview.mockResolvedValue(null);
+
+    render(<TicketsConfirmation reservation={reservation} />);
+    await ready();
+    await advance(1000);
+
+    expect(mockPush).toHaveBeenCalledWith(loginUrl);
+    const callsAfterRedirect = mockFetchTickets.mock.calls.length;
+    await advance(10_000);
+    expect(mockFetchTickets.mock.calls.length).toBe(callsAfterRedirect);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('redirige al login si la carga inicial de la vista previa del correo recibe un 401', async () => {
+    mockFetchTickets.mockResolvedValue(tickets);
+    mockFetchEmailPreview.mockRejectedValue(unauthorized);
+
+    render(<TicketsConfirmation reservation={reservation} />);
+    await ready();
+
+    expect(mockPush).toHaveBeenCalledWith(loginUrl);
+  });
+
+  it('redirige al login si el sondeo del correo recibe un 401 y detiene los reintentos', async () => {
+    mockFetchTickets.mockResolvedValue(tickets);
+    mockFetchEmailPreview.mockResolvedValueOnce(null);
+    mockFetchEmailPreview.mockRejectedValue(unauthorized);
+
+    render(<TicketsConfirmation reservation={reservation} />);
+    await ready();
+    await advance(2000);
+
+    expect(mockPush).toHaveBeenCalledWith(loginUrl);
+    const callsAfterRedirect = mockFetchEmailPreview.mock.calls.length;
+    await advance(10_000);
+    expect(mockFetchEmailPreview.mock.calls.length).toBe(callsAfterRedirect);
+  });
 });

@@ -81,10 +81,6 @@
 @media (width >= 1440px) {
   .grid {
     grid-template-columns: repeat(2, 1fr);
-    width: min(960px, 100vw);
-    margin-inline: calc(50% - 50vw);
-    box-sizing: border-box;
-    padding-inline: var(--space-16);
   }
 }
 
