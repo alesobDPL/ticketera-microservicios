@@ -21,6 +21,7 @@ const reservation: Reservation = {
   secondsLeft: 0,
   statusReason: 'confirmed',
   paymentRejectionReason: null,
+  refundStatus: null,
   confirmedAt: '2027-01-01T00:01:00Z',
 };
 

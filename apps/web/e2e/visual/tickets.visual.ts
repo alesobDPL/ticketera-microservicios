@@ -8,7 +8,7 @@ const reservation: Reservation = {
   id: '295f1909-ca74-465d-8b8a-46652df88164', eventId: event.id, status: 'CONFIRMED',
   seats: [{ seatId: 'F7', label: 'F7' }, { seatId: 'F8', label: 'F8' }],
   totalClp: event.priceClp * 2, expiresAt: '2027-01-01T00:02:00Z', secondsLeft: 0,
-  statusReason: 'confirmed', paymentRejectionReason: null, confirmedAt: '2027-01-01T00:00:00Z',
+  statusReason: 'confirmed', paymentRejectionReason: null, refundStatus: null, confirmedAt: '2027-01-01T00:00:00Z',
 };
 const path = `/reservations/${reservation.id}`;
 const issuedAt = '2027-01-01T00:00:00Z';
