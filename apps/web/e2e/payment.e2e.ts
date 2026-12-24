@@ -115,25 +115,6 @@ test('compra con pago aprobado, rechazado, doble clic y recarga', async ({ page:
       await expect(seatButton(observer, seat.label, 'vendido')).toBeVisible();
     });
 
-    await test.step('Rechaza el pago y libera el asiento', async () => {
-      const { reservation, seat } = await holdSeat(buyer, gala.id);
-      await observer.bringToFront();
-      await expect(seatButton(observer, seat.label, 'retenido por otra persona')).toBeVisible();
-      await buyer.bringToFront();
-
-      const faultKey = `demo:fault:${user.id}`;
-      try {
-        expect(dockerCompose(['exec', '-T', 'redis', 'redis-cli', 'SET', faultKey, 'fail'])).toBe('OK');
-        await pay(buyer, reservation.id);
-        await expect(paymentStatus(buyer, 'El pago fue rechazado')).toBeVisible({ timeout: paymentTimeout });
-        await observer.bringToFront();
-        await expect(seatButton(observer, seat.label, 'disponible')).toBeVisible();
-      } finally {
-        const deleted = dockerCompose(['exec', '-T', 'redis', 'redis-cli', 'DEL', faultKey]);
-        expect(['0', '1']).toContain(deleted);
-      }
-    });
-
     await test.step('El doble clic en Pagar registra un único cobro', async () => {
       const { reservation } = await holdSeat(buyer, gala.id);
       await pay(buyer, reservation.id, true);
@@ -161,6 +142,25 @@ test('compra con pago aprobado, rechazado, doble clic y recarga', async ({ page:
         dockerCompose(['unpause', 'pagos']);
       }
       await expect(paymentStatus(buyer, 'Pago aprobado')).toBeVisible({ timeout: paymentTimeout });
+    });
+
+    await test.step('Rechaza el pago y libera el asiento', async () => {
+      const { reservation, seat } = await holdSeat(buyer, gala.id);
+      await observer.bringToFront();
+      await expect(seatButton(observer, seat.label, 'retenido por otra persona')).toBeVisible();
+      await buyer.bringToFront();
+
+      const faultKey = `demo:fault:${user.id}`;
+      try {
+        expect(dockerCompose(['exec', '-T', 'redis', 'redis-cli', 'SET', faultKey, 'fail'])).toBe('OK');
+        await pay(buyer, reservation.id);
+        await expect(paymentStatus(buyer, 'El pago fue rechazado')).toBeVisible({ timeout: paymentTimeout });
+        await observer.bringToFront();
+        await expect(seatButton(observer, seat.label, 'disponible')).toBeVisible();
+      } finally {
+        const deleted = dockerCompose(['exec', '-T', 'redis', 'redis-cli', 'DEL', faultKey]);
+        expect(['0', '1']).toContain(deleted);
+      }
     });
   } finally {
     await observerContext.close();
