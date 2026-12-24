@@ -63,6 +63,7 @@ describe('detalle y disponibilidad de eventos', () => {
         JWT_SECRET: secret,
         EVENTOS_URL: url,
         RESERVAS_URL: url,
+        ENTRADAS_AVISOS_URL: url,
         RESERVAS_TIMEOUT_MS: '100',
         LOG_LEVEL: 'silent',
       }),

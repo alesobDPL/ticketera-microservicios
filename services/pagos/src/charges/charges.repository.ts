@@ -55,7 +55,20 @@ export class ChargesRepository {
     });
   }
 
-  async recordUncertainty(chargeId: string, lastError: string): Promise<void> {
+  async findByReservation(
+    reservationId: string,
+  ): Promise<Charge | undefined> {
+    return this.db
+      .selectFrom('charges')
+      .selectAll()
+      .where('reservation_id', '=', reservationId)
+      .executeTakeFirst();
+  }
+
+  async recordAttempt(
+    chargeId: string,
+    lastError: string | null,
+  ): Promise<void> {
     await this.db
       .updateTable('charges')
       .set((eb) => ({
@@ -66,6 +79,59 @@ export class ChargesRepository {
       .where('id', '=', chargeId)
       .where('status', '=', 'PENDING')
       .execute();
+  }
+
+  async requestVoid(chargeId: string): Promise<boolean> {
+    const update = await this.db
+      .updateTable('charges')
+      .set({
+        void_requested_at: sql<Date>`coalesce(void_requested_at, now())`,
+        updated_at: sql<Date>`now()`,
+      })
+      .where('id', '=', chargeId)
+      .where('status', '=', 'PENDING')
+      .executeTakeFirst();
+    return update.numUpdatedRows > 0n;
+  }
+
+  async claimStale(staleAfterMs: number, limit: number): Promise<Charge[]> {
+    return this.db.transaction().execute(async (trx) => {
+      const cutoff = sql<Date>`now() - (${staleAfterMs}::bigint * interval '1 millisecond')`;
+      const candidates = await trx
+        .selectFrom('charges')
+        .select('id')
+        .where((eb) =>
+          eb.or([
+            eb('status', '=', 'PENDING'),
+            eb.and([
+              eb('status', '=', 'REJECTED'),
+              eb('void_requested_at', 'is not', null),
+              eb('voided_at', 'is', null),
+            ]),
+          ]),
+        )
+        .where('updated_at', '<', cutoff)
+        .orderBy('updated_at')
+        .limit(limit)
+        .forUpdate()
+        .skipLocked()
+        .execute();
+
+      const claimed: Charge[] = [];
+      for (const { id } of candidates) {
+        const updated = await trx
+          .updateTable('charges')
+          .set({
+            void_requested_at: sql<Date>`coalesce(void_requested_at, now())`,
+            updated_at: sql<Date>`now()`,
+          })
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        claimed.push(updated);
+      }
+      return claimed;
+    });
   }
 
   async finish(
@@ -79,19 +145,45 @@ export class ChargesRepository {
       .forUpdate()
       .executeTakeFirstOrThrow();
     const existing = finalResult(charge);
-    if (existing) return existing;
+    if (existing) {
+      if (
+        existing.status === 'rejected' &&
+        charge.void_requested_at !== null &&
+        charge.voided_at === null &&
+        result.status === 'rejected' &&
+        result.voided
+      ) {
+        await trx
+          .updateTable('charges')
+          .set({ voided_at: sql<Date>`now()`, updated_at: sql<Date>`now()` })
+          .where('id', '=', charge.id)
+          .execute();
+      }
+      return existing;
+    }
+
+    // La solicitud de anulación prevalece sobre una aprobación tardía.
+    const outcome: ChargeResult =
+      charge.void_requested_at !== null && result.status === 'approved'
+        ? { chargeId: result.chargeId, status: 'rejected', reason: 'timeout' }
+        : result;
 
     await trx
       .updateTable('charges')
       .set({
-        status: result.status === 'approved' ? 'APPROVED' : 'REJECTED',
+        status: outcome.status === 'approved' ? 'APPROVED' : 'REJECTED',
         provider_charge_id:
-          result.status === 'approved' ? result.providerChargeId : null,
-        rejection_reason: result.status === 'rejected' ? result.reason : null,
+          outcome.status === 'approved' ? outcome.providerChargeId : null,
+        rejection_reason:
+          outcome.status === 'rejected' ? outcome.reason : null,
+        voided_at:
+          outcome.status === 'rejected' && outcome.voided
+            ? sql<Date>`now()`
+            : null,
         updated_at: sql<Date>`now()`,
       })
       .where('id', '=', result.chargeId)
       .execute();
-    return result;
+    return outcome;
   }
 }

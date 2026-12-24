@@ -21,9 +21,15 @@ La sesión corre en Sonnet y coordina. Al *retomemos*, ejecuta el siguiente paso
 
 En el diseño, usar `ui-ux-pro-max:ui-ux-pro-max` y `ui-ux-pro-max:design-system`; el resultado va en el spec. (Borrar esta sección si no hay frontend.)
 
+## Excepción temporal: implementador Sonnet en vez de Codex (autorizada por el propietario, 2026-12-22)
+
+Mientras Codex se quede sin cuota en sus 3 cuentas, el implementador de los encargos es un **subagente Sonnet** (herramienta Agent, sin `model` explícito u otro valor disponible más reciente que "opus"/"haiku", nunca Opus) en lugar de Codex, dentro del mismo worktree y rama que crea `enviar-encargo.ps1`/el encargo. Sigue el mismo encargo (Permitidos/Prohibidos/Lecturas/Criterios de aceptación) y el mismo flujo de `proyecto-ordenado`: commit solo en esa rama, nunca merge/push/main. Sonnet (la sesión) redacta el encargo, lanza el subagente y **audita el resultado de forma independiente** (lee el diff y repite las verificaciones), igual que con Codex — la sesión sigue sin escribir código de aplicación ella misma.
+
+Vigencia: hasta que el propietario avise que Codex volvió, o hasta terminar F4 y F5. Mientras esté vigente, reemplaza la primera regla de "Límites" de abajo.
+
 ## Límites
 
-- No escribo código de aplicación, ni en la sesión ni en un subagente. Tras `writing-plans` no uso `subagent-driven-development` ni `executing-plans`: la implementación son encargos a Codex.
+- No escribo código de aplicación, ni en la sesión ni en un subagente. Tras `writing-plans` no uso `subagent-driven-development` ni `executing-plans`: la implementación son encargos a Codex. **(Excepción temporal vigente: ver arriba.)**
 - Sin merge a `main`, push, despliegue ni repos remotos sin un sí explícito del propietario.
 - Repo público: lo sensible solo en `docs/privado/`. Nunca versionar secretos ni `.env`.
 - Distinguir siempre **Aprobado** (con fecha), **Propuesto** y **Pendiente**.

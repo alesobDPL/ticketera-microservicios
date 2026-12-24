@@ -1,0 +1,97 @@
+import {
+  Inject,
+  Injectable,
+  Module,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
+import { TerminusModule } from '@nestjs/terminus';
+import { createAmqpConnection, createIdempotentConsumer } from '@ticketera/messaging';
+import type { AmqpConnectionManager, ChannelWrapper } from 'amqp-connection-manager';
+import type { Transaction } from 'kysely';
+import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { ENTRADAS_CONFIG, type EntradasConfig } from '../config';
+import { EntradasDatabase, type Database } from '../db/database';
+import { AMQP_CONNECTION, RabbitmqHealthIndicator } from '../health/rabbitmq.indicator';
+import { ConfirmedHandler } from './confirmed.handler';
+import { DemoExpiredHandler } from './demo-expired.handler';
+
+/**
+ * Abre el canal del consumidor al iniciar la aplicación y lo cierra al
+ * destruirla. `createIdempotentConsumer` arma la topología (cola, DLX, DLQ,
+ * bindings, prefetch) y la idempotencia por `processed_messages`; este
+ * bootstrap solo decide, por `envelope.type`, a cuál de los dos handlers
+ * despachar dentro de la misma transacción.
+ */
+@Injectable()
+class MessagingBootstrap implements OnApplicationBootstrap, OnModuleDestroy {
+  private channel: ChannelWrapper | undefined;
+
+  constructor(
+    @Inject(AMQP_CONNECTION) private readonly connection: AmqpConnectionManager,
+    private readonly db: EntradasDatabase,
+    private readonly confirmedHandler: ConfirmedHandler,
+    private readonly demoExpiredHandler: DemoExpiredHandler,
+    @InjectPinoLogger(MessagingBootstrap.name) private readonly logger: PinoLogger,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    this.channel = createIdempotentConsumer({
+      db: this.db,
+      connection: this.connection,
+      queue: {
+        service: 'entradas-avisos',
+        queue: 'events',
+        bindings: ['reservation.confirmed', 'reservation.demo_expired'],
+        prefetch: 10,
+      },
+      logger: this.logger,
+      handle: (trx, envelope) => this.dispatch(trx, envelope),
+    });
+  }
+
+  private dispatch(
+    trx: Transaction<Database>,
+    envelope: Parameters<Parameters<typeof createIdempotentConsumer>[0]['handle']>[1],
+  ): Promise<void> {
+    switch (envelope.type) {
+      case 'reservation.confirmed':
+        return this.confirmedHandler.handle(trx, envelope);
+      case 'reservation.demo_expired':
+        return this.demoExpiredHandler.handle(trx, envelope);
+      default:
+        // La cola solo está ligada a esas dos claves de ruteo; un tipo
+        // distinto no debería llegar aquí. Si llegara, se registra y se deja
+        // pasar sin reintento: handle() no tiene acceso al canal para
+        // rechazarlo directamente, y relanzar el error lo reencolaría.
+        this.logger.warn(
+          { messageId: envelope.messageId, type: envelope.type, correlationId: envelope.correlationId },
+          'Tipo de mensaje no esperado en esta cola',
+        );
+        return Promise.resolve();
+    }
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.channel?.close();
+    await this.connection.close();
+  }
+}
+
+@Module({
+  imports: [TerminusModule],
+  providers: [
+    {
+      provide: AMQP_CONNECTION,
+      useFactory: (config: EntradasConfig, logger: PinoLogger) =>
+        createAmqpConnection({ url: config.RABBITMQ_URL, logger }),
+      inject: [ENTRADAS_CONFIG, PinoLogger],
+    },
+    RabbitmqHealthIndicator,
+    ConfirmedHandler,
+    DemoExpiredHandler,
+    MessagingBootstrap,
+  ],
+  exports: [AMQP_CONNECTION, RabbitmqHealthIndicator],
+})
+export class MessagingModule {}

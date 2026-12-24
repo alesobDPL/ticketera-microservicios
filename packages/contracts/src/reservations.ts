@@ -33,6 +33,8 @@ export const PaymentRejectionReasonSchema = z.enum([
   'circuit_open',
 ]);
 
+export const RefundStatusSchema = z.enum(['requested', 'done']);
+
 export const ReservationSchema = z.object({
   id: z.uuid(),
   eventId: z.uuid(),
@@ -43,6 +45,7 @@ export const ReservationSchema = z.object({
   secondsLeft: z.int().nonnegative(),
   statusReason: ReservationStatusReasonSchema.nullable().default(null),
   paymentRejectionReason: PaymentRejectionReasonSchema.nullable().default(null),
+  refundStatus: RefundStatusSchema.nullable().default(null),
   confirmedAt: z.iso.datetime({ offset: true }).nullable().default(null),
 });
 
@@ -73,6 +76,7 @@ export const InternalCreateHoldRequestSchema =
 export type ReservationStatus = z.infer<typeof ReservationStatusSchema>;
 export type ReservationStatusReason = z.infer<typeof ReservationStatusReasonSchema>;
 export type PaymentRejectionReason = z.infer<typeof PaymentRejectionReasonSchema>;
+export type RefundStatus = z.infer<typeof RefundStatusSchema>;
 export type DemoFault = z.infer<typeof DemoFaultSchema>;
 export type InternalPayRequest = z.infer<typeof InternalPayRequestSchema>;
 export type IdempotencyKey = z.infer<typeof IdempotencyKeySchema>;

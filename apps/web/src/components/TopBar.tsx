@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { InlineError } from './InlineError';
 import { useSession } from './SessionProvider';
@@ -9,6 +10,7 @@ import styles from './TopBar.module.css';
 export function TopBar() {
   const { user, status, signOut } = useSession();
   const [departure, setDeparture] = useState<'idle' | 'pending' | 'error'>('idle');
+  const pathname = usePathname();
 
   async function handleSignOut() {
     setDeparture('pending');
@@ -24,8 +26,13 @@ export function TopBar() {
     <>
       <header className={styles.bar}>
         <span className={styles.logo}>Ticketera<span>.</span></span>
-        <nav aria-label="Principal">
-          <Link className={styles.link} href="/" aria-current="page">Eventos</Link>
+        <nav className={styles.nav} aria-label="Principal">
+          <Link className={styles.link} href="/" aria-current={pathname === '/' ? 'page' : undefined}>Eventos</Link>
+          {status === 'ready' && user && (
+            <Link className={styles.link} href="/tickets" aria-current={pathname === '/tickets' ? 'page' : undefined}>
+              Mis entradas
+            </Link>
+          )}
         </nav>
         <div className={styles.session}>
           {status === 'ready' && (user ? (

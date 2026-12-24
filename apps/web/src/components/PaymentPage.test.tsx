@@ -10,9 +10,12 @@ const reservation: Reservation = {
   seats: [{ seatId: 'F7', label: 'F7' }, { seatId: 'F8', label: 'F8' }],
   totalClp: event.priceClp * 2, expiresAt: '2027-01-01T00:02:00Z', secondsLeft: 120,
   statusReason: null, paymentRejectionReason: null, confirmedAt: null,
+  refundStatus: null,
 };
 const reservationUrl = `/api/reservations/${reservation.id}`;
 const eventUrl = `/api/events/${event.id}`;
+const ticketsUrl = `/api/tickets?reservationId=${reservation.id}`;
+const emailUrl = `/api/reservations/${reservation.id}/email`;
 const request = jest.fn();
 const mockPush = jest.fn();
 const originalFetch = globalThis.fetch;
@@ -30,6 +33,8 @@ function setup(initial: Reservation | null = reservation) {
   request.mockImplementation(async (url: string) => {
     if (url === reservationUrl) return read();
     if (url === eventUrl) return response(200, { event });
+    if (url === ticketsUrl) return response(200, { tickets: [] });
+    if (url === emailUrl) return response(404);
     throw new Error(`Ruta inesperada ${url}`);
   });
   const view = render(<PaymentPage reservationId={reservation.id} />);
@@ -75,7 +80,7 @@ it('carga inmediatamente, muestra el evento y el resumen, sondea cada segundo y 
   update({ ...reservation, status: 'CONFIRMED', statusReason: 'confirmed' });
   await advance(1000);
   expect(screen.getByRole('heading', { name: 'Pago aprobado' })).toHaveFocus();
-  expect(screen.getByText('Total pagado')).toBeVisible();
+  expect(screen.getByText('Emitiendo entradas')).toBeVisible();
   expect(screen.getByText('295f1909', { exact: true })).toBeVisible();
   await advance(5000);
   expect(read).toHaveBeenCalledTimes(3);
@@ -94,7 +99,6 @@ it('avisa exactamente a los diez segundos si sigue procesando', async () => {
 
 it.each([
   ['CANCELLED', 'payment_rejected', 'El pago fue rechazado'],
-  ['EXPIRED', 'payment_expired', 'Se acabó el plazo de pago'],
   ['CANCELLED', 'released', 'Esta reserva ya no está activa'],
   ['EXPIRED', 'hold_expired', 'Esta reserva ya no está activa'],
   ['DEMO_EXPIRED', null, 'Esta reserva ya no está activa'],
@@ -107,6 +111,54 @@ it.each([
   expect(screen.getByRole('link', { name: 'Volver al plano' })).toHaveAttribute('href', `/events/${event.id}`);
   await advance(3000);
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('con un pago tardío EXPIRED (payment_expired, sin refundStatus) sigue sondeando durante los 60 s posteriores al vencimiento y luego se detiene', async () => {
+  jest.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+  const { read, update } = setup();
+  await ready();
+  update({ ...reservation, status: 'EXPIRED', statusReason: 'payment_expired' });
+  await advance(1000);
+  expect(screen.getByRole('heading', { name: 'Se acabó el plazo de pago' })).toHaveFocus();
+  expect(screen.getByRole('link', { name: 'Volver al plano' })).toHaveAttribute('href', `/events/${event.id}`);
+  // expiresAt del fixture es dos minutos después del inicio del reloj falso (secondsLeft: 120);
+  // 178 s más tarde aún no se cruzan los 60 s posteriores al vencimiento.
+  await advance(178_000);
+  const callsBeforeWindowCloses = read.mock.calls.length;
+  expect(callsBeforeWindowCloses).toBeGreaterThan(2);
+  await advance(10_000); // cruza el cierre de la ventana (120 s + 60 s = 180 s desde el inicio)
+  const callsAfterWindowCloses = read.mock.calls.length;
+  expect(callsAfterWindowCloses).toBeGreaterThan(callsBeforeWindowCloses);
+  await advance(10_000);
+  expect(read.mock.calls.length).toBe(callsAfterWindowCloses);
+});
+
+it('muestra la variante "reembolsando" si llega refundStatus=requested dentro de la ventana y sigue sondeando', async () => {
+  jest.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+  const { read, update } = setup();
+  await ready();
+  update({ ...reservation, status: 'EXPIRED', statusReason: 'payment_expired', refundStatus: 'requested' });
+  await advance(1000);
+  expect(screen.getByRole('heading', { name: 'Se acabó el plazo de pago' })).toHaveFocus();
+  expect(screen.getByText('El pago llegó tarde. Liberamos tus asientos y estamos devolviendo el cobro.')).toBeVisible();
+  const calls = read.mock.calls.length;
+  await advance(5000);
+  expect(read.mock.calls.length).toBeGreaterThan(calls);
+});
+
+it('se detiene en cuanto refundStatus pasa a done, sin esperar los 60 s de la ventana', async () => {
+  jest.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+  const { read, update } = setup();
+  await ready();
+  update({ ...reservation, status: 'EXPIRED', statusReason: 'payment_expired', refundStatus: 'requested' });
+  await advance(1000);
+  update({ ...reservation, status: 'EXPIRED', statusReason: 'payment_expired', refundStatus: 'done' });
+  await advance(1000);
+  expect(screen.getByRole('heading', { name: 'Venció; el cobro fue reembolsado' })).toHaveFocus();
+  expect(screen.getByText('El pago llegó después del plazo. Liberamos tus asientos y devolvimos el cobro.')).toBeVisible();
+  const calls = read.mock.calls.length;
+  await advance(30_000); // bien dentro de lo que habría sido la ventana de 60 s
+  expect(read.mock.calls.length).toBe(calls);
 });
 
 it.each(['inexistente', 'de otro usuario'])('trata una compra %s como 404 y detiene el sondeo', async () => {

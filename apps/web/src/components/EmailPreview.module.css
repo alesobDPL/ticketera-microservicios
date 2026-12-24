@@ -1,0 +1,48 @@
+.preview {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+}
+
+.preview dl {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.preview dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-16);
+}
+
+.preview dt {
+  color: var(--text-muted);
+}
+
+.preview dd {
+  margin: 0;
+  font-weight: var(--font-semibold);
+}
+
+.body {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+
+.status {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.failed {
+  margin: 0;
+  color: var(--warning-text);
+  font-weight: var(--font-semibold);
+}

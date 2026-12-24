@@ -22,6 +22,7 @@ describe('modo de falla de demo', () => {
       REDIS_URL: 'redis://127.0.0.1:6379',
       EVENTOS_URL: 'http://127.0.0.1:4001',
       RESERVAS_URL: 'http://127.0.0.1:4002',
+      ENTRADAS_AVISOS_URL: 'http://127.0.0.1:4003',
       JWT_SECRET: 'clave-exclusiva-de-pruebas-del-modo-de-falla',
     });
     reader = new DemoFaultReader(config, { warn } as unknown as PinoLogger);

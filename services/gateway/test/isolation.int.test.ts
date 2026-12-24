@@ -15,10 +15,12 @@ import {
   CatalogSeedSchema,
   ERROR_CODES,
   IDEMPOTENCY_KEY_HEADER,
+  INTERNAL_USER_EMAIL_HEADER,
   INTERNAL_USER_HEADER,
   MeSchema,
   ReservationResponseSchema,
   venueSeats,
+  type Ticket,
 } from '@ticketera/contracts';
 import { Client } from 'pg';
 import request from 'supertest';
@@ -33,10 +35,13 @@ describe('aislamiento de reservas entre invitados', () => {
   let postgres: StartedPostgreSqlContainer | undefined;
   let redis: StartedRedisContainer | undefined;
   let eventos: ReturnType<typeof createServer> | undefined;
+  let entradas: ReturnType<typeof createServer> | undefined;
   let reservas: Awaited<ReturnType<typeof createReservasApp>> | undefined;
   let app: Awaited<ReturnType<typeof createApp>> | undefined;
   let eventId: string;
   let seatId: string;
+  let ownerEmail: string;
+  let ticket: Ticket;
 
   beforeAll(async () => {
     const seedFile = resolve(__dirname, '../../../infra/seed/catalog.json');
@@ -74,6 +79,46 @@ describe('aislamiento de reservas entre invitados', () => {
       server.listen(0, '127.0.0.1', resolve);
     });
 
+    entradas = createServer((req, res) => {
+      const ownsTicket = req.headers[INTERNAL_USER_EMAIL_HEADER] === ownerEmail;
+      const path = new URL(req.url!, 'http://localhost').pathname;
+      res.setHeader('Content-Type', 'application/json');
+      if (path === '/tickets')
+        return res.end(JSON.stringify({ tickets: ownsTicket ? [ticket] : [] }));
+      const isEmail = path === `/reservations/${ticket.reservationId}/email`;
+      if (!ownsTicket) {
+        const code = isEmail ? 'reservation_not_found' : 'ticket_not_found';
+        return res.writeHead(404).end(
+          JSON.stringify({
+            error: { code, message: ERROR_CODES[code].message },
+          }),
+        );
+      }
+      if (isEmail)
+        return res.end(
+          JSON.stringify({
+            email: {
+              reservationId: ticket.reservationId,
+              to: ownerEmail,
+              subject: 'Tus entradas',
+              text: 'Te enviamos tus entradas.',
+              status: 'PENDING',
+              sentAt: null,
+            },
+          }),
+        );
+      if (path === `/tickets/${ticket.id}/verify`)
+        return res.end(
+          JSON.stringify({ result: 'valid', usedAt: ticket.issuedAt }),
+        );
+      return res.end(JSON.stringify({ ticket }));
+    });
+    const entradasServer = entradas;
+    await new Promise<void>((resolve, reject) => {
+      entradasServer.once('error', reject);
+      entradasServer.listen(0, '127.0.0.1', resolve);
+    });
+
     postgres = await new PostgreSqlContainer('postgres:17-alpine')
       .withDatabase('gateway_db')
       .start();
@@ -106,6 +151,7 @@ describe('aislamiento de reservas entre invitados', () => {
         JWT_SECRET: 'clave-exclusiva-de-pruebas-de-aislamiento',
         EVENTOS_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
         RESERVAS_URL: await reservas.getUrl(),
+        ENTRADAS_AVISOS_URL: `http://127.0.0.1:${(entradasServer.address() as AddressInfo).port}`,
         LOG_LEVEL: 'silent',
       }),
     );
@@ -124,6 +170,11 @@ describe('aislamiento de reservas entre invitados', () => {
           if (!eventos) return resolve();
           eventos.close(() => resolve());
           eventos.closeAllConnections();
+        }),
+        new Promise<void>((resolve) => {
+          if (!entradas) return resolve();
+          entradas.close(() => resolve());
+          entradas.closeAllConnections();
         }),
       ]);
     }
@@ -179,5 +230,70 @@ describe('aislamiento de reservas entre invitados', () => {
     );
     await owner.get(path).expect(200);
     await owner.delete(path).expect(204);
+  });
+
+  it('aísla las entradas y el correo de cada invitado', async () => {
+    const owner = request.agent(app!.getHttpServer());
+    const other = request.agent(app!.getHttpServer());
+    const anonymous = request(app!.getHttpServer());
+    const guest = await owner.post('/auth/guest').expect(201);
+    const ownerId = MeSchema.parse(guest.body).user.id;
+    ownerEmail = `guest-${ownerId}@demo.local`;
+    await other.post('/auth/guest').expect(201);
+    const id = randomUUID();
+    ticket = {
+      id,
+      reservationId: randomUUID(),
+      event: {
+        id: eventId,
+        name: 'Concierto',
+        startsAt: '2028-01-01T20:00:00-03:00',
+      },
+      seat: { seatId, label: seatId },
+      code: `TK-${id.slice(0, 8).toUpperCase()}`,
+      qrPayload: `TKT1.${id}.${'A'.repeat(43)}`,
+      qrImage: 'data:image/png;base64,AAAA',
+      issuedAt: '2028-01-01T19:00:00-03:00',
+      usedAt: null,
+      demoExpired: false,
+    };
+    const verifyBody = { qrPayload: ticket.qrPayload };
+    const routes = [
+      ['get', `/tickets?reservationId=${ticket.reservationId}`],
+      ['get', `/tickets/${ticket.id}`],
+      ['post', `/tickets/${ticket.id}/verify`],
+      ['get', `/reservations/${ticket.reservationId}/email`],
+    ] as const;
+    for (const [method, path] of routes) {
+      const anonymousCall = anonymous[method](path);
+      const ownerCall = owner[method](path);
+      const otherCall = other[method](path)
+        .set(INTERNAL_USER_HEADER, ownerId)
+        .set(INTERNAL_USER_EMAIL_HEADER, ownerEmail);
+      if (method === 'post') {
+        anonymousCall.send(verifyBody);
+        ownerCall.send(verifyBody);
+        otherCall.send(verifyBody);
+      }
+      await anonymousCall.expect(401, {
+        error: {
+          code: 'unauthorized',
+          message: ERROR_CODES.unauthorized.message,
+        },
+      });
+      await ownerCall.expect(200);
+      if (path.startsWith('/tickets?')) {
+        await otherCall.expect(200, { tickets: [] });
+      } else {
+        const code = path.endsWith('/email')
+          ? 'reservation_not_found'
+          : 'ticket_not_found';
+        await otherCall.expect(404, {
+          error: { code, message: ERROR_CODES[code].message },
+        });
+      }
+    }
+    await owner.get('/tickets').expect(200, { tickets: [ticket] });
+    await other.get('/tickets').expect(200, { tickets: [] });
   });
 });

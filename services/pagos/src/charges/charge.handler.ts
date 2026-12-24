@@ -7,18 +7,18 @@ import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
 import type { Transaction } from 'kysely';
 import type { Logger } from 'pino';
 import type { Database } from '../db/database';
+import { ChargeExecutor } from './charge.executor';
 import {
   ChargesRepository,
   finalResult,
   type ChargeResult,
 } from './charges.repository';
-import { PasarelaClient } from './pasarela.client';
 
 export class ChargeHandler {
   constructor(
     private readonly charges: ChargesRepository,
-    private readonly pasarela: PasarelaClient,
-    private readonly logger: Pick<Logger, 'info'>,
+    private readonly executor: ChargeExecutor,
+    private readonly logger: Pick<Logger, 'info' | 'warn'>,
   ) {}
 
   private context(command: F3Message<'payments.charge'>, chargeId: string) {
@@ -42,18 +42,11 @@ export class ChargeHandler {
     const context = this.context(command, charge.id);
     this.logger.info(context, 'Cobro iniciado');
     // findOrCreate ya terminó su transacción antes de efectuar el pedido HTTP.
-    const result = await this.pasarela.charge(
-      charge.id,
-      command.payload.amount,
-      command.payload.demoFault,
-      command.correlationId,
-    );
-    this.logger.info(context, `Respuesta de la pasarela: ${result.status}`);
-    if (result.status === 'uncertain') {
-      await this.charges.recordUncertainty(charge.id, result.lastError);
-      return { retry: result.lastError };
-    }
-    return { done: { chargeId: charge.id, ...result } };
+    const outcome = await this.executor.execute(charge, command);
+    if (outcome.kind === 'retry') return { retry: outcome.lastError };
+    return {
+      done: { chargeId: charge.id, ...outcome.result },
+    };
   }
 
   async finish(
@@ -63,6 +56,12 @@ export class ChargeHandler {
   ): Promise<void> {
     const command = PaymentsChargeSchema.parse(envelope);
     const definitive = await this.charges.finish(trx, result);
+    if (result.status === 'approved' && definitive.status !== 'approved') {
+      this.logger.warn(
+        this.context(command, definitive.chargeId),
+        'Aprobación descartada: el cobro ya se anuló',
+      );
+    }
     const context = {
       correlationId: command.correlationId,
       causationId: command.messageId,

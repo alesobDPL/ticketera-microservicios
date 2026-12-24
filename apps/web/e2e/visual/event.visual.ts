@@ -13,6 +13,7 @@ const reservation: Reservation = {
   seats: [{ seatId: 'F7', label: 'F7' }, { seatId: 'F8', label: 'F8' }],
   totalClp: event.priceClp * 2, expiresAt: '2027-01-01T00:10:00Z', secondsLeft: 600,
   statusReason: null, paymentRejectionReason: null, confirmedAt: null,
+  refundStatus: null,
 };
 const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const map: SeatMapResponse = {

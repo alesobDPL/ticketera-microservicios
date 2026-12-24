@@ -7,7 +7,22 @@ const configSchema = z.object({
   PASARELA_URL: z.string().trim().min(1),
   PASARELA_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
   OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(500),
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
   OUTBOX_RELAY_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  CHARGE_RETRY_BASE_DELAY_MS: z.coerce.number().int().positive().default(1000),
+  CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().positive().default(4),
+  CIRCUIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  CIRCUIT_OPEN_MS: z.coerce.number().int().positive().default(15_000),
+  PENDING_RECONCILE_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(30_000),
+  PENDING_STALE_AFTER_MS: z.coerce.number().int().positive().default(60_000),
+  PENDING_RECONCILE_ENABLED: z
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),

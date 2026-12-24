@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { MESSAGE_TYPES } from '@ticketera/contracts';
+import { MESSAGE_TYPES, type F3Message } from '@ticketera/contracts';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
 import { connect, type ChannelModel, type ConfirmChannel, type GetMessage } from 'amqplib';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, type Transaction } from 'kysely';
 import { Pool } from 'pg';
 import pino from 'pino';
 import {
@@ -46,6 +46,7 @@ describe('Consumidores idempotentes', () => {
   let postgres: StartedPostgreSqlContainer;
   let rabbit: StartedTestContainer;
   let db: Kysely<MessagingDatabase>;
+  let observer: Kysely<MessagingDatabase>;
   let broker: ChannelModel;
   let publisher: ConfirmChannel;
   let connection: ReturnType<typeof createAmqpConnection>;
@@ -59,6 +60,9 @@ describe('Consumidores idempotentes', () => {
     postgres = await new PostgreSqlContainer('postgres:17-alpine')
       .withTmpFs({ '/var/lib/postgresql/data': 'rw' }).start();
     db = new Kysely({ dialect: new PostgresDialect({
+      pool: new Pool({ connectionString: postgres.getConnectionUri() }),
+    }) });
+    observer = new Kysely({ dialect: new PostgresDialect({
       pool: new Pool({ connectionString: postgres.getConnectionUri() }),
     }) });
     await createMessagingTables(db);
@@ -85,7 +89,7 @@ describe('Consumidores idempotentes', () => {
   });
 
   afterAll(async () => {
-    await Promise.all([broker?.close(), connection?.close(), db?.destroy()]);
+    await Promise.all([broker?.close(), connection?.close(), db?.destroy(), observer?.destroy()]);
     await Promise.all([rabbit?.stop(), postgres?.stop()]);
   });
 
@@ -127,6 +131,57 @@ describe('Consumidores idempotentes', () => {
     expect(handle).toHaveBeenCalledWith(expect.objectContaining({ isTransaction: true }), envelope);
     expect(await db.selectFrom('processed_messages').selectAll().execute()).toEqual([
       expect.objectContaining({ message_id: envelope.messageId, type }),
+    ]);
+  });
+
+  it.each([
+    { kind: 'idempotent', fails: false },
+    { kind: 'idempotent', fails: true },
+    { kind: 'two-phase', fails: false },
+    { kind: 'two-phase', fails: true },
+  ])('ejecuta el efecto de $kind después del commit una sola vez (falla=$fails)', async ({ kind, fails }) => {
+    const envelope = charge();
+    const response = buildEnvelope({
+      type: MESSAGE_TYPES.PAYMENT_APPROVED, correlationId: envelope.correlationId,
+      causationId: envelope.messageId,
+      payload: { reservationId: envelope.payload.reservationId, chargeId: randomUUID(), providerChargeId: 'cargo-3' },
+    });
+    const observed = jest.fn();
+    const effect = jest.fn(async () => {
+      const mark = await observer.selectFrom('processed_messages').selectAll()
+        .where('message_id', '=', envelope.messageId).executeTakeFirst();
+      const row = await observer.selectFrom('outbox').selectAll()
+        .where('id', '=', response.messageId).executeTakeFirst();
+      observed(mark, row);
+      if (fails) throw new Error('Fallo del efecto posterior al commit');
+    });
+    const persist = jest.fn(async (trx: Transaction<MessagingDatabase>, result: typeof response) => {
+      await writeOutbox(trx, result);
+      return effect;
+    });
+    const begin = jest.fn(async () => ({ done: response }));
+    consumer = kind === 'idempotent'
+      ? createIdempotentConsumer({ db, connection, queue, logger, handle: (trx) => persist(trx, response) })
+      : createTwoPhaseConsumer({ db, connection, queue, logger, begin,
+        finish: (trx, _message: F3Message, result) => persist(trx, result),
+      });
+    await publish(envelope, 2);
+
+    await eventually(() => duplicateLogs(envelope.messageId).length, 'el registro de duplicado');
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(effect).toHaveBeenCalledTimes(1);
+    expect(observed).toHaveBeenCalledWith(
+      expect.objectContaining({ message_id: envelope.messageId, type }),
+      expect.objectContaining({ id: response.messageId, payload: response }),
+    );
+    expect(duplicateLogs(envelope.messageId)).toHaveLength(1);
+    if (kind === 'two-phase') expect(begin).toHaveBeenCalledTimes(1);
+    const warnings = log.mock.calls.filter(([line]) => line.includes('"level":40') && line.includes(envelope.messageId));
+    expect(warnings).toHaveLength(fails ? 1 : 0);
+    if (fails) expect(warnings[0][0]).toContain('Fallo del efecto posterior al commit');
+    expect(await db.selectFrom('outbox').select('payload').execute()).toEqual([{ payload: response }]);
+    expect(await db.selectFrom('processed_messages').select('message_id').execute()).toEqual([
+      { message_id: envelope.messageId },
     ]);
   });
 

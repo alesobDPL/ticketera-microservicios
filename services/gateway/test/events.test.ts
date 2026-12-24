@@ -99,6 +99,7 @@ describe('GET /events', () => {
         JWT_SECRET: 'clave-de-prueba-de-al-menos-32-caracteres',
         EVENTOS_URL: `http://127.0.0.1:${port}`,
         RESERVAS_URL: 'http://localhost:4002',
+        ENTRADAS_AVISOS_URL: 'http://localhost:4003',
         EVENTOS_TIMEOUT_MS: timeoutMs,
         LOG_LEVEL: 'warn',
       }),

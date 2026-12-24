@@ -11,5 +11,14 @@ export const GatewayChargeResponseSchema = z.object({
   status: z.literal('approved'),
 });
 
+export const GatewayVoidResponseSchema = z.object({
+  status: z.literal('voided'),
+});
+
+export const GatewayRefundResponseSchema = z.object({
+  providerRefundId: z.uuid(),
+  status: z.literal('refunded'),
+});
+
 export type GatewayChargeRequest = z.infer<typeof GatewayChargeRequestSchema>;
 export type GatewayChargeResponse = z.infer<typeof GatewayChargeResponseSchema>;

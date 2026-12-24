@@ -5,14 +5,26 @@ import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import styles from './PaymentStatus.module.css';
 
-type Status = 'processing' | 'approved' | 'rejected' | 'expired' | 'inactive' | 'missing';
+type Status =
+  | 'processing'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'expired_refunding'
+  | 'expired_refunded'
+  | 'inactive'
+  | 'missing';
 
 function paymentStatus(reservation: Reservation | null): Status {
   if (!reservation) return 'missing';
   if (reservation.status === 'PAYMENT_PENDING') return 'processing';
   if (reservation.status === 'CONFIRMED') return 'approved';
   if (reservation.status === 'CANCELLED' && reservation.statusReason === 'payment_rejected') return 'rejected';
-  if (reservation.status === 'EXPIRED' && reservation.statusReason === 'payment_expired') return 'expired';
+  if (reservation.status === 'EXPIRED' && reservation.statusReason === 'payment_expired') {
+    if (reservation.refundStatus === 'requested') return 'expired_refunding';
+    if (reservation.refundStatus === 'done') return 'expired_refunded';
+    return 'expired';
+  }
   return 'inactive';
 }
 
@@ -21,16 +33,20 @@ const titles: Record<Status, string> = {
   approved: 'Pago aprobado',
   rejected: 'El pago fue rechazado',
   expired: 'Se acabó el plazo de pago',
+  expired_refunding: 'Se acabó el plazo de pago',
+  expired_refunded: 'Venció; el cobro fue reembolsado',
   inactive: 'Esta reserva ya no está activa',
   missing: 'No encontramos esta compra',
 };
+
+const clockStatuses = ['processing', 'expired', 'expired_refunding', 'expired_refunded', 'inactive'] as const;
 
 function StatusIcon({ status }: { status: Exclude<Status, 'missing'> }) {
   return (
     <svg className={styles.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {status === 'processing' && <path className={styles.spinner} d="M12 2a10 10 0 1 1-10 10" />}
-      {(status === 'processing' || status === 'expired' || status === 'inactive') && (
+      {(clockStatuses as readonly Status[]).includes(status) && (
         <g className={status === 'processing' ? styles.processingClock : undefined}>
           <circle cx="12" cy="12" r="10" />
           <path d="M12 6v6l4 2" />
@@ -84,6 +100,8 @@ export function PaymentStatus({ reservation, delayed }: { reservation: Reservati
         )}
         {status === 'rejected' && <p>No se cobró nada y liberamos tus asientos.</p>}
         {status === 'expired' && <p>Liberamos tus asientos.</p>}
+        {status === 'expired_refunding' && <p>El pago llegó tarde. Liberamos tus asientos y estamos devolviendo el cobro.</p>}
+        {status === 'expired_refunded' && <p>El pago llegó después del plazo. Liberamos tus asientos y devolvimos el cobro.</p>}
       </div>
       {status !== 'processing' && (
         <Link className={styles.action} href={backToEvents ? '/' : `/events/${reservation?.eventId}`}>

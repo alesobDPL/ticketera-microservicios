@@ -35,6 +35,7 @@ describe('seed de usuarios de gateway', () => {
       REDIS_URL: 'redis://127.0.0.1:6379',
       EVENTOS_URL: 'http://127.0.0.1:1',
       RESERVAS_URL: 'http://localhost:4002',
+      ENTRADAS_AVISOS_URL: 'http://localhost:4003',
       JWT_SECRET: 'clave-exclusiva-de-pruebas-de-semilla',
       FIXED_LOGIN_ENABLED: 'true',
       FIXED_USER_1_PASSWORD: 'prueba-ana',

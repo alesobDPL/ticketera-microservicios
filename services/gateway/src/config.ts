@@ -28,6 +28,13 @@ const configSchema = z
       .positive()
       .max(2_147_483_647)
       .default(3000),
+    ENTRADAS_AVISOS_URL: z.url(),
+    ENTRADAS_AVISOS_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(2_147_483_647)
+      .default(3000),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

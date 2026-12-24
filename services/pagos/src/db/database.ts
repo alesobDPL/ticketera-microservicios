@@ -16,6 +16,19 @@ export interface Database extends MessagingDatabase {
     attempts: Generated<number>;
     last_error: string | null;
     correlation_id: string;
+    void_requested_at: Date | null;
+    voided_at: Date | null;
+    created_at: Generated<Date>;
+    updated_at: Generated<Date>;
+  };
+  refunds: {
+    id: string;
+    charge_id: string;
+    status: 'REQUESTED' | 'DONE';
+    provider_refund_id: string | null;
+    attempts: Generated<number>;
+    last_error: string | null;
+    correlation_id: string;
     created_at: Generated<Date>;
     updated_at: Generated<Date>;
   };

@@ -1,0 +1,92 @@
+.confirmation {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.region {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: center;
+  text-align: center;
+  color: var(--text);
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: calc(var(--font-size-base) * 1.5);
+  font-weight: var(--font-bold);
+  line-height: 1.25;
+  color: var(--payment-ok-fg);
+}
+
+.title:focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.code {
+  font-family: var(--font-mono);
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: calc(var(--space-40) + var(--space-4));
+  padding: var(--space-8) var(--space-16);
+  border-radius: var(--radius-control);
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: var(--font-semibold);
+  text-align: center;
+  text-decoration: none;
+}
+
+.pending {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.pending > p {
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.skeletons {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.issued {
+  display: grid;
+  gap: var(--space-24);
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.emailBlock {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.emailBlock h3 {
+  font-family: var(--font-heading);
+  font-size: calc(var(--font-size-base) * 1.125);
+  font-weight: var(--font-semibold);
+}
+
+@media (width >= 1440px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirmation * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
