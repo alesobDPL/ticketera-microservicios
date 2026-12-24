@@ -7,7 +7,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { GenericContainer, getContainerRuntimeClient, type StartedTestContainer, Wait } from 'testcontainers';
 import { connect, type ConfirmChannel } from 'amqplib';
 import type { ChannelWrapper } from 'amqp-connection-manager';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import pino from 'pino';
 import {
@@ -49,7 +49,10 @@ describe('Relé del outbox', () => {
     postgres = await new PostgreSqlContainer('postgres:17-alpine')
       .withTmpFs({ '/var/lib/postgresql/data': 'rw' }).start();
     db = new Kysely({ dialect: new PostgresDialect({
-      pool: new Pool({ connectionString: postgres.getConnectionUri() }),
+      pool: new Pool({
+        connectionString: postgres.getConnectionUri(),
+        options: '-c statement_timeout=2000 -c lock_timeout=1000 -c idle_in_transaction_session_timeout=5000',
+      }),
     }), log(event) {
       if (event.level === 'query') queries.push(event.query.sql);
     } });
@@ -106,13 +109,14 @@ describe('Relé del outbox', () => {
     try {
       const relay = makeRelay();
       const publisher = createChannel.mock.results[0].value as ChannelWrapper;
-      return { relay, publisher };
+      const [channelOptions] = createChannel.mock.calls[0];
+      return { relay, publisher, channelOptions };
     } finally {
       createChannel.mockRestore();
     }
   }
 
-  it('publica tres filas en una transacción y un solo UPDATE con los logs de las confirmaciones', async () => {
+  it('reclama tres filas en una transacción y registra las confirmaciones en otro UPDATE', async () => {
     const envelopes = await Promise.all([addMessage(), addMessage(), addMessage()]);
     const { relay, publisher } = relayWithPublisher();
     try {
@@ -121,13 +125,15 @@ describe('Relé del outbox', () => {
       await relay.runOnce();
       expect(queries.filter((query) => query === 'begin')).toHaveLength(1);
       expect(queries.filter((query) => query === 'commit')).toHaveLength(1);
-      expect(queries.filter((query) => query.startsWith('update "outbox"'))).toHaveLength(1);
+      expect(queries.filter((query) => query.startsWith('update "outbox"'))).toHaveLength(2);
+      expect(queries.indexOf('commit')).toBeLessThan(queries.findIndex((query) =>
+        query.startsWith('update "outbox" set "published_at"')));
       expect(queries.filter((query) => query.includes('for update skip locked'))).toHaveLength(1);
       const rows = await db.selectFrom('outbox').selectAll().execute();
       expect(rows).toHaveLength(3);
       for (const row of rows) {
         expect(row.published_at).toBeInstanceOf(Date);
-        expect(row.attempts).toBe(0);
+        expect(row.attempts).toBe(1);
       }
       const publications = log.mock.calls.map(([line]) => JSON.parse(line))
         .filter((entry) => entry.msg === 'Mensaje publicado');
@@ -149,7 +155,7 @@ describe('Relé del outbox', () => {
     }
   });
 
-  it('publica concurrentemente la tanda y suma intentos solo al confirm rechazado', async () => {
+  it('publica concurrentemente la tanda y cuenta el intento para cada fila reclamada', async () => {
     const failed = await addMessage();
     const succeeded = await Promise.all([addMessage(), addMessage()]);
     const { relay, publisher } = relayWithPublisher();
@@ -178,11 +184,55 @@ describe('Relé del outbox', () => {
       }));
       for (const envelope of succeeded) {
         expect(rows).toContainEqual(expect.objectContaining({
-          id: envelope.messageId, attempts: 0, published_at: expect.any(Date),
+          id: envelope.messageId, attempts: 1, published_at: expect.any(Date),
         }));
       }
     } finally {
       await publisher.close();
+    }
+  });
+
+  it('libera la transacción antes de esperar una confirmación que vence y deja la fila pendiente', async () => {
+    const envelope = await addMessage();
+    const { relay, publisher, channelOptions } = relayWithPublisher();
+    let signalPublish!: () => void;
+    const publishStarted = new Promise<void>((resolve) => { signalPublish = resolve; });
+    let expirePublish!: () => void;
+    const stalled = new Promise<void>((resolve) => { expirePublish = resolve; });
+    const publish = jest.spyOn(publisher, 'publish').mockImplementation(async () => {
+      signalPublish();
+      await stalled;
+      throw new Error('Tiempo agotado al esperar la confirmación');
+    });
+    const readRow = () => db.selectFrom('outbox').selectAll()
+      .where('id', '=', envelope.messageId).executeTakeFirstOrThrow();
+
+    await publisher.waitForConnect();
+    const run = relay.runOnce();
+    try {
+      await Promise.race([publishStarted, run]);
+      expect(publish).toHaveBeenCalledTimes(1);
+      const { rows } = await sql<{ state: string }>`
+        select state from pg_stat_activity
+        where datname = current_database() and state like 'idle in transaction%'
+      `.execute(db);
+      expect(rows).toEqual([]);
+      expect(await readRow()).toMatchObject({ attempts: 1, published_at: null });
+      expect(channelOptions).toMatchObject({ publishTimeout: 2_000 });
+
+      // El doble prolonga la espera más allá del límite de inactividad de PostgreSQL.
+      await delay(5_100);
+      expirePublish();
+      await expect(run).resolves.toBeUndefined();
+      expect(await readRow()).toMatchObject({ attempts: 1, published_at: null });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('Tiempo agotado al esperar la confirmación'));
+    } finally {
+      expirePublish();
+      try {
+        await run;
+      } finally {
+        await publisher.close();
+      }
     }
   });
 
@@ -214,7 +264,7 @@ describe('Relé del outbox', () => {
       await relay.runOnce();
       expect(confirm).toHaveBeenCalledTimes(2);
       expect(await db.selectFrom('outbox').selectAll().executeTakeFirstOrThrow()).toMatchObject({
-        id: envelope.messageId, attempts: 0, published_at: expect.any(Date),
+        id: envelope.messageId, attempts: 1, published_at: expect.any(Date),
       });
     } finally {
       await publisher.close();
@@ -263,13 +313,21 @@ describe('Relé del outbox', () => {
     });
   });
 
-  it('publica una sola copia de la fila cuando corren dos relés en paralelo', async () => {
-    await withTopology(async (channel) => { await channel.purgeQueue(queue); });
+  it('publica una sola copia cuando se pide otra vuelta del mismo relé durante la publicación', async () => {
     const envelope = await addMessage();
-    const secondConnection = createAmqpConnection({ url, logger });
+    const { relay, publisher } = relayWithPublisher();
+    const confirm = publisher.publish.bind(publisher);
+    let overlappingRun: Promise<void> | undefined;
+    const publish = jest.spyOn(publisher, 'publish').mockImplementationOnce((...args) => {
+      overlappingRun = relay.runOnce();
+      return confirm(...args);
+    });
     try {
-      await secondConnection.connect({ timeout: 5_000 });
-      await Promise.all([makeRelay().runOnce(), makeRelay(secondConnection).runOnce()]);
+      await publisher.waitForConnect();
+      const run = relay.runOnce();
+      await run;
+      expect(overlappingRun).toBe(run);
+      expect(publish).toHaveBeenCalledTimes(1);
       await withTopology(async (channel) => {
         expect(await channel.get(queue, { noAck: true })).toMatchObject({
           properties: { messageId: envelope.messageId },
@@ -277,7 +335,7 @@ describe('Relé del outbox', () => {
         expect(await channel.get(queue, { noAck: true })).toBe(false);
       });
     } finally {
-      await secondConnection.close();
+      await publisher.close();
     }
   });
 });

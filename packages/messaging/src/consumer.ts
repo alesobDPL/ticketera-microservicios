@@ -60,8 +60,13 @@ async function processDelivery(
   if ('retry' in outcome) {
     logger.warn({ ...context, err: outcome.retry }, 'Falló el procesamiento del mensaje');
     // El contador del broker excluye la entrega inicial.
-    const redeliveries = message.properties.headers?.['x-delivery-count'];
-    const exhausted = typeof redeliveries === 'number' && redeliveries >= DELIVERY_LIMIT - 1;
+    const deliveryCount = message.properties.headers?.['x-delivery-count'];
+    const redeliveries = typeof deliveryCount === 'number' && deliveryCount >= 0 ? deliveryCount : 0;
+    const exhausted = redeliveries >= DELIVERY_LIMIT - 1;
+    if (!exhausted) {
+      const delayMs = Math.min(500 * 2 ** redeliveries, 10_000);
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    }
     // Basic.Reject contabiliza el fallo cuando se reencola en una cola quorum.
     channel.reject(message, !exhausted);
     return;

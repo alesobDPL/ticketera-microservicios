@@ -22,7 +22,7 @@ export class OutboxRelay {
   constructor(private readonly options: OutboxRelayOptions) {
     this.publisher = options.connection.createChannel({
       confirm: true,
-      publishTimeout: 5_000,
+      publishTimeout: 2_000,
       setup: assertTicketeraExchange,
     });
     this.publisher.on('error', (err) => options.logger.warn({ err }, 'Falló el canal del relé'));
@@ -54,7 +54,7 @@ export class OutboxRelay {
       return;
     }
 
-    await db.transaction().execute(async (trx) => {
+    const rows = await db.transaction().execute(async (trx) => {
       const rows = await trx.selectFrom('outbox').selectAll()
         .where('published_at', 'is', null)
         .where('attempts', '<', maxAttempts)
@@ -64,31 +64,35 @@ export class OutboxRelay {
         .skipLocked()
         .execute();
 
-      const results = await Promise.allSettled(rows.map((row) => this.publish(row)));
-      const confirmed: string[] = [];
-      for (const [index, row] of rows.entries()) {
-        const result = results[index];
-        if (result.status === 'fulfilled') {
-          confirmed.push(row.id);
-          continue;
-        }
-
-        const { correlationId } = row.payload as MessageEnvelope<string, unknown>;
-        const context = { err: result.reason, messageId: row.id, correlationId };
+      if (rows.length) {
         await trx.updateTable('outbox')
           .set(({ eb, ref }) => ({ attempts: eb(ref('attempts'), '+', 1) }))
-          .where('id', '=', row.id).execute();
-        if (row.attempts + 1 >= maxAttempts) {
-          logger.error(context, 'Mensaje del outbox apartado');
-        } else {
-          logger.warn(context, 'No se pudo publicar el mensaje del outbox');
-        }
+          .where('id', 'in', rows.map((row) => row.id)).execute();
       }
-      if (confirmed.length) {
-        await trx.updateTable('outbox').set({ published_at: new Date() })
-          .where('id', 'in', confirmed).execute();
-      }
+      return rows;
     });
+
+    const results = await Promise.allSettled(rows.map((row) => this.publish(row)));
+    const confirmed: string[] = [];
+    for (const [index, row] of rows.entries()) {
+      const result = results[index];
+      if (result.status === 'fulfilled') {
+        confirmed.push(row.id);
+        continue;
+      }
+
+      const { correlationId } = row.payload as MessageEnvelope<string, unknown>;
+      const context = { err: result.reason, messageId: row.id, correlationId };
+      if (row.attempts + 1 >= maxAttempts) {
+        logger.error(context, 'Mensaje del outbox apartado');
+      } else {
+        logger.warn(context, 'No se pudo publicar el mensaje del outbox');
+      }
+    }
+    if (confirmed.length) {
+      await db.updateTable('outbox').set({ published_at: new Date() })
+        .where('id', 'in', confirmed).execute();
+    }
   }
 
   private async publish(row: Selectable<OutboxTable>): Promise<void> {
