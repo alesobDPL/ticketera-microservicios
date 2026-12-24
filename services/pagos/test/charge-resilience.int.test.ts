@@ -33,9 +33,11 @@ import { ChargeHandler } from '../src/charges/charge.handler';
 import type { ChargeExecutor } from '../src/charges/charge.executor';
 import { ChargesRepository } from '../src/charges/charges.repository';
 import type { CircuitBreaker } from '../src/charges/circuit-breaker';
+import { PasarelaClient } from '../src/charges/pasarela.client';
 import { readConfig } from '../src/config';
 import { PagosDatabase } from '../src/db/database';
 import { createApp } from '../src/main';
+import { PendingReconciler } from '../src/reconcile/pending.reconciler';
 
 jest.setTimeout(120_000);
 
@@ -431,26 +433,27 @@ describe('Resiliencia de cobros de pagos', () => {
     expect(store.count()).toBe(1);
   });
 
-  it('al cerrar con aprobado tras una anulación previa, fuerza rejected timeout y avisa', async () => {
+  it('reconcilia la aprobación tardía tras pedir la anulación de un cobro incierto', async () => {
     await startPasarela({});
-    await start({});
+    await start({ PENDING_RECONCILE_ENABLED: 'false' });
     const repo = app!.get(ChargesRepository);
+    const gateway = app!.get(PasarelaClient);
+    const reconciler = app!.get(PendingReconciler);
 
     const command = charge('none');
-    const chargeId = randomUUID();
-    await db
-      .insertInto('charges')
-      .values({
-        id: chargeId,
-        reservation_id: command.payload.reservationId,
-        user_id: command.payload.userId,
-        amount_clp: command.payload.amount,
-        status: 'PENDING',
-        attempts: 4,
-        correlation_id: command.correlationId,
-        void_requested_at: new Date(),
-      })
-      .execute();
+    const { id: chargeId } = await repo.findOrCreate(command);
+    await repo.recordAttempt(chargeId, 'timeout');
+    await repo.requestVoid(chargeId);
+
+    const approval = await gateway.charge(
+      chargeId,
+      command.payload.amount,
+      'none',
+      command.correlationId,
+    );
+    if (approval.kind !== 'approved') throw new Error('Se esperaba una aprobación tardía');
+    expect(store.count()).toBe(1);
+
 
     const warn = jest.fn();
     const handler = new ChargeHandler(
@@ -465,7 +468,7 @@ describe('Resiliencia de cobros de pagos', () => {
         handler.finish(trx, command, {
           chargeId,
           status: 'approved',
-          providerChargeId: 'prov-tardio',
+          providerChargeId: approval.providerChargeId,
         }),
       );
 
@@ -477,6 +480,27 @@ describe('Resiliencia de cobros de pagos', () => {
     expect(row.status).toBe('REJECTED');
     expect(row.rejection_reason).toBe('timeout');
     expect(row.provider_charge_id).toBeNull();
+    expect(row.void_requested_at).not.toBeNull();
+    expect(row.voided_at).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
+
+    const rejected = PaymentRejectedSchema.parse(await result());
+    expect(rejected.payload).toMatchObject({ chargeId, reason: 'timeout' });
+
+    await db
+      .updateTable('charges')
+      .set({ updated_at: new Date(0) })
+      .where('id', '=', chargeId)
+      .execute();
+    await reconciler.runOnce();
+
+    const reconciled = await repo.findByReservation(command.payload.reservationId);
+    expect(reconciled).toMatchObject({ status: 'REJECTED', voided_at: expect.any(Date) });
+    expect(store.count()).toBe(0);
+    await expect(
+      gateway.charge(chargeId, command.payload.amount, 'none', command.correlationId),
+    ).resolves.toMatchObject({ kind: 'declined', lastError: 'http_409' });
+    expect(store.count()).toBe(0);
+    expect(await publisher.get(resultQueue, { noAck: true })).toBe(false);
   });
 });

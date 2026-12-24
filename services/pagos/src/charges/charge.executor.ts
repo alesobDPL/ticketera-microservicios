@@ -5,7 +5,7 @@ import {
 } from '@ticketera/contracts';
 import type { Logger } from 'pino';
 import { CircuitBreaker } from './circuit-breaker';
-import type { Charge, ChargesRepository } from './charges.repository';
+import { finalResult, type Charge, type ChargesRepository } from './charges.repository';
 import { classifyAuxResponse, type DefinitiveResult } from './classify';
 import type { PasarelaClient } from './pasarela.client';
 import { CHARGE_MAX_ATTEMPTS, retryDelayMs } from './retry-policy';
@@ -55,6 +55,11 @@ export class ChargeExecutor {
         command.payload.demoFault,
         correlationId,
       );
+      if (classification.kind === 'approved' || classification.kind === 'declined') {
+        this.breaker.recordSuccess();
+      } else {
+        this.breaker.recordFailure();
+      }
       await this.charges.recordAttempt(
         charge.id,
         classification.kind === 'approved' ? null : classification.lastError,
@@ -65,7 +70,6 @@ export class ChargeExecutor {
       );
 
       if (classification.kind === 'approved') {
-        this.breaker.recordSuccess();
         return {
           kind: 'final',
           result: {
@@ -75,11 +79,9 @@ export class ChargeExecutor {
         };
       }
       if (classification.kind === 'declined') {
-        this.breaker.recordSuccess();
         return { kind: 'final', result: rejected('gateway_error') };
       }
 
-      this.breaker.recordFailure();
       if (classification.kind === 'uncertain') uncertain = true;
 
       if (attempt < CHARGE_MAX_ATTEMPTS) {
@@ -102,14 +104,29 @@ export class ChargeExecutor {
     reason: 'timeout' | 'circuit_open',
     correlationId: string,
   ): Promise<ExecuteResult> {
-    await this.charges.requestVoid(charge.id);
+    if (!(await this.charges.requestVoid(charge.id))) {
+      const current = await this.charges.findByReservation(charge.reservation_id);
+      const result = current && finalResult(current);
+      return result
+        ? { kind: 'final', result }
+        : { kind: 'retry', lastError: 'void_charge_not_final' };
+    }
 
+    return this.voidAtGateway(charge, reason, correlationId);
+  }
+
+  async voidAtGateway(
+    charge: Charge,
+    reason: 'timeout' | 'circuit_open',
+    correlationId: string,
+  ): Promise<ExecuteResult> {
     for (let attempt = 1; attempt <= CHARGE_MAX_ATTEMPTS; attempt += 1) {
       const classification = classifyAuxResponse(
         await this.pasarela.void(charge.id, correlationId),
         GatewayVoidResponseSchema,
       );
-      if (classification.kind === 'ok' || classification.kind === 'voided') {
+      // La pasarela confirma también las anulaciones repetidas con HTTP 200.
+      if (classification.kind === 'ok') {
         this.logger.info({ correlationId, chargeId: charge.id }, 'Cobro anulado');
         return {
           kind: 'final',

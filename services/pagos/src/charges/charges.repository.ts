@@ -81,17 +81,17 @@ export class ChargesRepository {
       .execute();
   }
 
-  async requestVoid(chargeId: string): Promise<void> {
-    await this.db
+  async requestVoid(chargeId: string): Promise<boolean> {
+    const update = await this.db
       .updateTable('charges')
       .set({
-        void_requested_at: sql<Date>`now()`,
+        void_requested_at: sql<Date>`coalesce(void_requested_at, now())`,
         updated_at: sql<Date>`now()`,
       })
       .where('id', '=', chargeId)
       .where('status', '=', 'PENDING')
-      .where('void_requested_at', 'is', null)
-      .execute();
+      .executeTakeFirst();
+    return update.numUpdatedRows > 0n;
   }
 
   async claimStale(staleAfterMs: number, limit: number): Promise<Charge[]> {
@@ -100,7 +100,16 @@ export class ChargesRepository {
       const candidates = await trx
         .selectFrom('charges')
         .select('id')
-        .where('status', '=', 'PENDING')
+        .where((eb) =>
+          eb.or([
+            eb('status', '=', 'PENDING'),
+            eb.and([
+              eb('status', '=', 'REJECTED'),
+              eb('void_requested_at', 'is not', null),
+              eb('voided_at', 'is', null),
+            ]),
+          ]),
+        )
         .where('updated_at', '<', cutoff)
         .orderBy('updated_at')
         .limit(limit)
@@ -117,11 +126,9 @@ export class ChargesRepository {
             updated_at: sql<Date>`now()`,
           })
           .where('id', '=', id)
-          .where('status', '=', 'PENDING')
-          .where('updated_at', '<', cutoff)
           .returningAll()
-          .executeTakeFirst();
-        if (updated) claimed.push(updated);
+          .executeTakeFirstOrThrow();
+        claimed.push(updated);
       }
       return claimed;
     });
@@ -138,9 +145,24 @@ export class ChargesRepository {
       .forUpdate()
       .executeTakeFirstOrThrow();
     const existing = finalResult(charge);
-    if (existing) return existing;
+    if (existing) {
+      if (
+        existing.status === 'rejected' &&
+        charge.void_requested_at !== null &&
+        charge.voided_at === null &&
+        result.status === 'rejected' &&
+        result.voided
+      ) {
+        await trx
+          .updateTable('charges')
+          .set({ voided_at: sql<Date>`now()`, updated_at: sql<Date>`now()` })
+          .where('id', '=', charge.id)
+          .execute();
+      }
+      return existing;
+    }
 
-    // Ninguna confirmación tardía puede cerrar en APPROVED un cobro ya anulado.
+    // La solicitud de anulación prevalece sobre una aprobación tardía.
     const outcome: ChargeResult =
       charge.void_requested_at !== null && result.status === 'approved'
         ? { chargeId: result.chargeId, status: 'rejected', reason: 'timeout' }

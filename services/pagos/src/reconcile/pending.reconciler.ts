@@ -1,3 +1,4 @@
+import type { OnModuleDestroy } from '@nestjs/common';
 import { MESSAGE_TYPES } from '@ticketera/contracts';
 import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
 import type { Logger } from 'pino';
@@ -20,7 +21,7 @@ interface PendingReconcilerOptions {
   staleAfterMs: number;
 }
 
-export class PendingReconciler {
+export class PendingReconciler implements OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private currentRun?: Promise<void>;
 
@@ -36,12 +37,25 @@ export class PendingReconciler {
     }, this.options.intervalMs);
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
+    // Quien inició la vuelta ya recibe su error, también durante el cierre.
+    await this.currentRun?.catch(() => undefined);
     clearInterval(this.timer);
     this.timer = undefined;
   }
 
-  async runOnce(): Promise<void> {
+  async onModuleDestroy(): Promise<void> {
+    await this.stop();
+  }
+
+  runOnce(): Promise<void> {
+    this.currentRun ??= this.reconcile().finally(() => {
+      this.currentRun = undefined;
+    });
+    return this.currentRun;
+  }
+
+  private async reconcile(): Promise<void> {
     await this.reconcileCharges();
     await this.reconcileRefunds();
   }
@@ -51,63 +65,60 @@ export class PendingReconciler {
     const staleCharges = await charges.claimStale(staleAfterMs, BATCH_LIMIT);
 
     for (const charge of staleCharges) {
-      const outcome = await executor.voidAndReject(
-        charge,
-        'timeout',
-        charge.correlation_id,
-      );
+      try {
+        const outcome = charge.status === 'REJECTED'
+          ? await executor.voidAtGateway(charge, 'timeout', charge.correlation_id)
+          : await executor.voidAndReject(charge, 'timeout', charge.correlation_id);
 
-      if (outcome.kind === 'retry') {
-        logger.warn(
-          { chargeId: charge.id },
-          'No se pudo anular el cobro colgado; se reintentará',
-        );
-        continue;
-      }
-
-      const { result } = outcome;
-      if (result.status !== 'rejected') {
-        // voidAndReject siempre anula; nunca debería devolver una aprobación.
-        logger.warn(
-          { chargeId: charge.id },
-          'voidAndReject devolvió un resultado inesperado',
-        );
-        continue;
-      }
-
-      await db.transaction().execute(async (trx) => {
-        const definitive = await charges.finish(trx, {
-          chargeId: charge.id,
-          ...result,
-        });
-        if (definitive.status !== 'rejected') {
-          throw new Error(
-            'Resultado inesperado: un cobro anulado terminó aprobado',
+        if (outcome.kind === 'retry') {
+          logger.warn(
+            { chargeId: charge.id },
+            'No se pudo anular el cobro colgado; se reintentará',
           );
+          continue;
         }
-        await writeOutbox(
-          trx,
-          buildEnvelope({
-            correlationId: charge.correlation_id,
-            causationId: charge.correlation_id,
-            type: MESSAGE_TYPES.PAYMENT_REJECTED,
-            payload: {
-              reservationId: charge.reservation_id,
-              chargeId: definitive.chargeId,
-              reason: definitive.reason,
-            },
-          }),
-        );
-      });
+
+        const { result } = outcome;
+        if (result.status !== 'rejected' || !result.voided) continue;
+
+        await db.transaction().execute(async (trx) => {
+          const definitive = await charges.finish(trx, {
+            chargeId: charge.id,
+            ...result,
+          });
+          // Los cobros ya cerrados solo necesitan registrar la anulación confirmada.
+          if (definitive.status !== 'rejected' || !definitive.voided) return;
+
+          await writeOutbox(
+            trx,
+            buildEnvelope({
+              correlationId: charge.correlation_id,
+              causationId: charge.correlation_id,
+              type: MESSAGE_TYPES.PAYMENT_REJECTED,
+              payload: {
+                reservationId: charge.reservation_id,
+                chargeId: definitive.chargeId,
+                reason: definitive.reason,
+              },
+            }),
+          );
+        });
+      } catch (err) {
+        logger.warn({ err, chargeId: charge.id }, 'Falló la reconciliación del cobro');
+      }
     }
   }
 
   private async reconcileRefunds(): Promise<void> {
-    const { refunds, refundHandler, staleAfterMs } = this.options;
+    const { refunds, refundHandler, logger, staleAfterMs } = this.options;
     const staleRefunds = await refunds.findStale(staleAfterMs, BATCH_LIMIT);
 
     for (const refund of staleRefunds) {
-      await refundHandler.resumeStale(refund);
+      try {
+        await refundHandler.resumeStale(refund);
+      } catch (err) {
+        logger.warn({ err, refundId: refund.id }, 'Falló la reconciliación del reembolso');
+      }
     }
   }
 }
