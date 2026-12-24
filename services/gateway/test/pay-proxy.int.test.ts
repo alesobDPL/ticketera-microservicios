@@ -131,6 +131,7 @@ describe('proxy de pago de reservas', () => {
         JWT_SECRET: secret,
         EVENTOS_URL: url,
         RESERVAS_URL: url,
+        ENTRADAS_AVISOS_URL: url,
         RESERVAS_TIMEOUT_MS: '500',
         LOG_LEVEL: 'debug',
       }),

@@ -27,6 +27,8 @@ import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimiter } from './rate-limit/rate-limiter';
 import { ReservasClient } from './reservations/reservas.client';
 import { ReservationsController } from './reservations/reservations.controller';
+import { EntradasClient } from './tickets/entradas.client';
+import { TicketsController } from './tickets/tickets.controller';
 
 @Module({
   controllers: [
@@ -35,10 +37,12 @@ import { ReservationsController } from './reservations/reservations.controller';
     AuthController,
     MeController,
     ReservationsController,
+    TicketsController,
   ],
   providers: [
     EventosClient,
     ReservasClient,
+    EntradasClient,
     PostgresIndicator,
     RedisIndicator,
     UsersRepository,
@@ -73,6 +77,8 @@ export class AppModule implements NestModule {
               /^\/events\/[^/]+\/seats$/,
               /^\/reservations\/active$/,
               /^\/reservations\/[^/]+$/,
+              /^\/reservations\/[^/]+\/email$/,
+              /^\/tickets$/,
             ],
           }),
         ),

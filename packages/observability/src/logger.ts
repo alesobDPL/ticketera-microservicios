@@ -24,6 +24,7 @@ export function createLoggerParams(options: {
     redact: [
       'req.headers.cookie',
       'req.headers.authorization',
+      'req.headers["x-user-email"]',
       'res.headers["set-cookie"]',
     ],
     genReqId(request, response) {

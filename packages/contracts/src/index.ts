@@ -7,4 +7,5 @@ export * from './messages';
 export * from './payments';
 export * from './reservations';
 export * from './seats';
+export * from './tickets';
 export * from './trace';

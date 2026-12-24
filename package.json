@@ -17,6 +17,7 @@
     "smoke:f2": "node scripts/smoke-f2.mjs",
     "smoke:f3": "node scripts/smoke-f3.mjs",
     "smoke:f4": "node scripts/smoke-f4.mjs",
+    "smoke:f5": "node scripts/smoke-f5.mjs",
     "load:hold": "node scripts/load-hold.mjs"
   },
   "devDependencies": {
