@@ -14,6 +14,7 @@ export class CircuitBreaker {
   private currentState: CircuitState = 'closed';
   private failures: number[] = [];
   private openedAt = 0;
+  private probeStartedAt = 0;
 
   private readonly failureThreshold: number;
   private readonly windowMs: number;
@@ -37,12 +38,15 @@ export class CircuitBreaker {
 
   tryAcquire(): boolean {
     if (this.currentState === 'closed') return true;
-    if (
-      this.currentState === 'open' &&
-      this.now() - this.openedAt >= this.openMs
-    ) {
+    const time = this.now();
+    if (this.currentState === 'half_open') {
+      if (time - this.probeStartedAt >= this.openMs) this.open(time);
+      return false;
+    }
+    if (time - this.openedAt >= this.openMs) {
       // La transición concede la única prueba del estado semiabierto.
       this.currentState = 'half_open';
+      this.probeStartedAt = time;
       this.logger.info('Circuito semiabierto');
       return true;
     }

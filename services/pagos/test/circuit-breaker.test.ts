@@ -56,7 +56,23 @@ describe('Circuit breaker', () => {
     expect(breaker.tryAcquire()).toBe(true);
     expect(breaker.state()).toBe('half_open');
     expect(breaker.tryAcquire()).toBe(false);
+    time = 29_999;
+    expect(breaker.tryAcquire()).toBe(false);
+  });
+
+  it('reabre cuando vence una prueba sin resultado y permite otra tras la espera', () => {
+    openCircuit();
+    time = 15_000;
+    expect(breaker.tryAcquire()).toBe(true);
+
     time = 30_000;
+    expect(breaker.tryAcquire()).toBe(false);
+    expect(breaker.state()).toBe('open');
+    breaker.recordSuccess();
+    time = 44_999;
+    expect(breaker.tryAcquire()).toBe(false);
+    time = 45_000;
+    expect(breaker.tryAcquire()).toBe(true);
     expect(breaker.tryAcquire()).toBe(false);
   });
 
