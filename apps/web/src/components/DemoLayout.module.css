@@ -1,0 +1,152 @@
+/* Con el modo demo apagado no hay `data-layout`: los contenedores no dan estilo a nada. */
+.layout {
+  --buyer-column: 540px;
+  --touch-target: calc(var(--space-40) + var(--space-4));
+}
+
+.buyer {
+  min-inline-size: 0;
+}
+
+/* Reinicia los estilos propios de `<dialog>`: fuera de la hoja es un bloque más (visible con `open`). */
+.panel {
+  position: static;
+  inline-size: 100%;
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  margin-block-end: var(--space-12);
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: calc(var(--font-size-base) * 1.5);
+  font-weight: var(--font-semibold);
+  line-height: 1.25;
+}
+
+.toggle,
+.dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-block-size: var(--touch-target);
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.toggle {
+  inline-size: 100%;
+}
+
+.chevron {
+  inline-size: var(--space-16);
+  block-size: var(--space-16);
+}
+
+.toggle[aria-expanded='true'] .chevron {
+  transform: rotate(0.5turn);
+}
+
+/* Desde 1280 px: dos columnas. Solo aquí la página es el contenedor `buyer`. */
+.layout[data-layout='wide'] {
+  display: grid;
+  grid-template-columns: var(--buyer-column) minmax(0, 1fr);
+  align-items: start;
+}
+
+.layout[data-layout='wide'] > .buyer {
+  container: buyer / inline-size;
+}
+
+.layout[data-layout='wide'] > .dock {
+  position: sticky;
+  inset-block-start: 0;
+  min-inline-size: 0;
+  max-block-size: 100dvh;
+  overflow-y: auto;
+  padding: var(--space-24) var(--space-16);
+  border-inline-start: 1px solid var(--border);
+}
+
+/* De 768 a 1279 px: panel inferior plegable, pegado abajo y sin tapar el final de la página. */
+.layout[data-layout='panel'] {
+  display: flex;
+  flex-direction: column;
+  min-block-size: calc(100dvh - var(--space-40) * 2);
+}
+
+.layout[data-layout='panel'] > .dock {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: 0;
+  margin-block-start: auto;
+  padding: var(--space-8) var(--space-16);
+  border-block-start: 1px solid var(--border);
+  background: var(--surface-console);
+}
+
+.layout[data-layout='panel'] .panel {
+  max-block-size: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block-start: var(--space-12);
+}
+
+/* El botón del panel ya muestra el título: el encabezado queda solo para lectores de pantalla. */
+.layout[data-layout='panel'] .head {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Bajo 768 px: el botón va arriba (abajo vive el resumen fijo) y la consola es una hoja. */
+.layout[data-layout='sheet'] > .dock {
+  position: sticky;
+  z-index: 2;
+  inset-block-start: 0;
+  padding: var(--space-8) var(--space-16);
+  border-block-end: 1px solid var(--border);
+  background: var(--surface-console);
+}
+
+.layout[data-layout='sheet'] .panel[open] {
+  position: fixed;
+  inset: 0;
+  block-size: 100%;
+  max-block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-16) var(--space-16);
+  background: var(--surface-console);
+}
+
+/* "Cerrar" queda a la vista aunque la consola se desplace. */
+.layout[data-layout='sheet'] .head {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  margin-block-end: 0;
+  padding-block: var(--space-16) var(--space-12);
+  background: var(--surface-console);
+}

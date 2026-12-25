@@ -47,13 +47,20 @@
   color: var(--payment-rejected-fg);
 }
 
-.region:is([data-state='expired'], [data-state='expired_refunding'], [data-state='expired_refunded'], [data-state='inactive']) :is(.title, .icon),
+.region:is([data-state='expired'], [data-state='expired_refunding'], [data-state='expired_refunded'], [data-state='demo_expired'], [data-state='inactive']) :is(.title, .icon),
 .delayed {
   color: var(--payment-expired-fg);
 }
 
 .code {
   font-family: var(--font-mono);
+}
+
+.step {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size-base) * 0.875);
+  overflow-wrap: anywhere;
 }
 
 .action {

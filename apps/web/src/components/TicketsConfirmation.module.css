@@ -90,3 +90,10 @@
     transition: none !important;
   }
 }
+
+/* Columna del comprador en modo demo (ver DemoLayout). */
+@container buyer (width < 768px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

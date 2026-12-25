@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { useDemoMode } from './DemoModeProvider';
 import { InlineError } from './InlineError';
 import { useSession } from './SessionProvider';
 import styles from './TopBar.module.css';
 
 export function TopBar() {
   const { user, status, signOut } = useSession();
+  const { active, setActive } = useDemoMode();
   const [departure, setDeparture] = useState<'idle' | 'pending' | 'error'>('idle');
   const pathname = usePathname();
 
@@ -34,6 +36,12 @@ export function TopBar() {
             </Link>
           )}
         </nav>
+        {/* En 375 px fuerza la segunda fila, para no cortar la navegación ni "Salir". */}
+        <span className={styles.rowBreak} aria-hidden="true" />
+        <button className={styles.demo} type="button" role="switch" aria-checked={active} onClick={() => setActive(!active)}>
+          <span className={styles.track} aria-hidden="true"><span className={styles.thumb} /></span>
+          Modo demo
+        </button>
         <div className={styles.session}>
           {status === 'ready' && (user ? (
             <>

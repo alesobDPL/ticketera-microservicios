@@ -46,3 +46,14 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Columna del comprador en modo demo (ver DemoLayout). */
+@container buyer (width < 768px) {
+  .list {
+    padding: var(--space-16);
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

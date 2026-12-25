@@ -99,3 +99,19 @@
     font-size: calc(var(--font-size-base) * 2);
   }
 }
+
+/* Columna del comprador en modo demo (ver DemoLayout). */
+@container buyer (width < 768px) {
+  .card,
+  .card[data-variant='featured'] {
+    padding: var(--space-16);
+  }
+
+  .card[data-variant='featured'] {
+    min-block-size: calc(var(--space-40) * 6);
+  }
+
+  .card[data-variant='featured'] .title {
+    font-size: calc(var(--font-size-base) * 2);
+  }
+}

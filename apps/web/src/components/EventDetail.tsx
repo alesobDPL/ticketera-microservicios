@@ -11,6 +11,7 @@ import { getPaymentKey } from '../lib/payment-key';
 import { createHold, fetchActiveHold, fetchEvent, fetchSeatMap, payReservation, releaseHold } from '../lib/reservations';
 import { enterAsGuest } from '../lib/session';
 import { usePolling } from '../lib/use-polling';
+import { useDemoMode } from './DemoModeProvider';
 import { HoldTimer } from './HoldTimer';
 import { InlineError } from './InlineError';
 import { PurchaseSummary } from './PurchaseSummary';
@@ -67,6 +68,7 @@ function readTogether<First, Second>(first: Promise<First>, second: Promise<Seco
 export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: string; fixedLoginEnabled?: boolean }) {
   const { push } = useRouter();
   const { status, user, setUser } = useSession();
+  const { setActiveReservation } = useDemoMode();
   const userId = user?.id;
   const next = `/events/${encodeURIComponent(encodeURIComponent(eventId))}`;
   const [event, setEvent] = useState<EventSummary | null>(null);
@@ -182,6 +184,11 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
   const hold = userId ? plan.hold : null;
   const soldOut = Boolean(plan.map && !plan.map.seats.some(({ status }) => status === 'available') && !hold);
   const locked = busy || Boolean(hold) || plan.expired || soldOut;
+  const activeReservation = hold?.status === 'HELD' || hold?.status === 'PAYMENT_PENDING' ? hold : null;
+
+  // La consola demo necesita saber qué reserva puede vencer.
+  useEffect(() => { setActiveReservation(activeReservation); }, [activeReservation, setActiveReservation]);
+  useEffect(() => () => setActiveReservation(null), [setActiveReservation]);
 
   function toggle(seatId: string) {
     if (locked || working.current) return;

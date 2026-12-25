@@ -40,7 +40,7 @@ const finals = [
   ['EXPIRED', 'payment_expired', 'Se acabó el plazo de pago', 'Liberamos tus asientos.', 'Volver al plano', `/events/${reservation.eventId}`],
   ['CANCELLED', 'released', 'Esta reserva ya no está activa', null, 'Volver al plano', `/events/${reservation.eventId}`],
   ['EXPIRED', 'hold_expired', 'Esta reserva ya no está activa', null, 'Volver al plano', `/events/${reservation.eventId}`],
-  ['DEMO_EXPIRED', null, 'Esta reserva ya no está activa', null, 'Volver al plano', `/events/${reservation.eventId}`],
+  ['DEMO_EXPIRED', null, 'Demo vencida', 'Las compras de invitados duran 30 minutos. Liberamos tus asientos.', 'Volver al plano', `/events/${reservation.eventId}`],
 ] as const;
 
 it.each(finals)('muestra el estado %s (%s) y enfoca su título al finalizar', (status, statusReason, title, message, action, href) => {
@@ -118,4 +118,32 @@ it('muestra 404 con un enlace a los eventos y sin icono', () => {
   expect(screen.getByRole('heading', { name: 'No encontramos esta compra' })).toHaveFocus();
   expect(screen.getByRole('status').querySelector('svg')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Volver a eventos' })).toHaveAttribute('href', '/');
+});
+
+it('muestra el paso actual mientras procesa, dentro de la región viva', () => {
+  render(<PaymentStatus reservation={reservation} delayed={false} step="Cobrando en la pasarela" />);
+  expect(screen.getByRole('status')).toContainElement(screen.getByText('Paso actual: Cobrando en la pasarela'));
+});
+
+it.each([undefined, null, ''])('sin paso (%p) no muestra "Paso actual"', (step) => {
+  render(<PaymentStatus reservation={reservation} delayed={false} step={step} />);
+  expect(screen.queryByText(/Paso actual/)).not.toBeInTheDocument();
+});
+
+it('no muestra el paso actual fuera de "Procesando"', () => {
+  render(
+    <PaymentStatus reservation={{ ...reservation, status: 'CONFIRMED', statusReason: 'confirmed' }} delayed={false}
+      step="Cobro aprobado" />,
+  );
+  expect(screen.queryByText(/Paso actual/)).not.toBeInTheDocument();
+});
+
+it('muestra "Demo vencida" con ícono de reloj y enfoca su título', () => {
+  render(<PaymentStatus reservation={{ ...reservation, status: 'DEMO_EXPIRED', statusReason: 'confirmed' }} delayed={false} />);
+  expect(screen.getByRole('heading', { name: 'Demo vencida' })).toHaveFocus();
+  const region = screen.getByRole('status');
+  expect(region).toHaveAttribute('data-state', 'demo_expired');
+  expect(region.querySelector('svg circle')).toBeInTheDocument();
+  expect(screen.getByText('Las compras de invitados duran 30 minutos. Liberamos tus asientos.')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Volver al plano' })).toHaveAttribute('href', `/events/${reservation.eventId}`);
 });

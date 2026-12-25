@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { DemoModeProvider } from './DemoModeProvider';
 import { SessionProvider } from './SessionProvider';
 import { TopBar } from './TopBar';
 
@@ -91,4 +92,32 @@ it('no pone aria-current en ninguno de los dos en otra ruta', async () => {
   await screen.findByRole('link', { name: 'Mis entradas' });
   expect(screen.getByRole('link', { name: 'Eventos' })).not.toHaveAttribute('aria-current');
   expect(screen.getByRole('link', { name: 'Mis entradas' })).not.toHaveAttribute('aria-current');
+});
+
+it.each([
+  ['sin sesión', { ok: false, status: 401 }],
+  ['con sesión', {
+    ok: true,
+    json: async () => ({
+      user: { id: 'd630ce34-91a4-431b-9868-f627f1984e14', name: 'Puma Turquesa', type: 'guest' },
+    }),
+  }],
+])('el interruptor Modo demo alterna y refleja aria-checked %s', async (_, me) => {
+  window.localStorage.clear();
+  request.mockResolvedValue(me as unknown as Response);
+  // Sin EventSource en jsdom: el stream real lo cubren las pruebas del proveedor.
+  (globalThis as unknown as { EventSource: unknown }).EventSource = class { close() {} };
+
+  render(<SessionProvider><DemoModeProvider><TopBar /></DemoModeProvider></SessionProvider>);
+  await act(async () => {});
+  const demo = screen.getByRole('switch', { name: 'Modo demo' });
+  expect(demo).toHaveAttribute('aria-checked', 'false');
+
+  await act(async () => { fireEvent.click(demo); });
+  expect(demo).toHaveAttribute('aria-checked', 'true');
+  expect(window.localStorage.getItem('ticketera.demo')).toBe('true');
+
+  await act(async () => { fireEvent.click(demo); });
+  expect(demo).toHaveAttribute('aria-checked', 'false');
+  window.localStorage.clear();
 });
