@@ -6,13 +6,20 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { createAmqpConnection, createIdempotentConsumer } from '@ticketera/messaging';
+import {
+  createAmqpConnection,
+  createIdempotentConsumer,
+  type AfterCommit,
+  type DemoTelemetry,
+  type TraceInput,
+} from '@ticketera/messaging';
 import type { AmqpConnectionManager, ChannelWrapper } from 'amqp-connection-manager';
 import type { Transaction } from 'kysely';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ENTRADAS_CONFIG, type EntradasConfig } from '../config';
 import { EntradasDatabase, type Database } from '../db/database';
 import { AMQP_CONNECTION, RabbitmqHealthIndicator } from '../health/rabbitmq.indicator';
+import { DEMO_TELEMETRY } from '../telemetry';
 import { ConfirmedHandler } from './confirmed.handler';
 import { DemoExpiredHandler } from './demo-expired.handler';
 
@@ -32,6 +39,7 @@ class MessagingBootstrap implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly db: EntradasDatabase,
     private readonly confirmedHandler: ConfirmedHandler,
     private readonly demoExpiredHandler: DemoExpiredHandler,
+    @Inject(DEMO_TELEMETRY) private readonly telemetry: DemoTelemetry,
     @InjectPinoLogger(MessagingBootstrap.name) private readonly logger: PinoLogger,
   ) {}
 
@@ -50,15 +58,31 @@ class MessagingBootstrap implements OnApplicationBootstrap, OnModuleDestroy {
     });
   }
 
-  private dispatch(
+  private async dispatch(
     trx: Transaction<Database>,
     envelope: Parameters<Parameters<typeof createIdempotentConsumer>[0]['handle']>[1],
-  ): Promise<void> {
+  ): Promise<void | AfterCommit> {
     switch (envelope.type) {
-      case 'reservation.confirmed':
-        return this.confirmedHandler.handle(trx, envelope);
-      case 'reservation.demo_expired':
-        return this.demoExpiredHandler.handle(trx, envelope);
+      case 'reservation.confirmed': {
+        await this.confirmedHandler.handle(trx, envelope);
+        const { userId, reservationId, seats } = envelope.payload;
+        const count = seats.length;
+        return this.traceAfterCommit(userId, reservationId, envelope.correlationId, [
+          {
+            step: 'entradas',
+            status: 'ok',
+            detail: count === 1 ? '1 entrada emitida' : `${count} entradas emitidas`,
+          },
+          { step: 'avisos', status: 'started', detail: 'Correo en cola' },
+        ]);
+      }
+      case 'reservation.demo_expired': {
+        await this.demoExpiredHandler.handle(trx, envelope);
+        const { userId, reservationId } = envelope.payload;
+        return this.traceAfterCommit(userId, reservationId, envelope.correlationId, [
+          { step: 'entradas', status: 'failed', detail: 'Entradas vencidas: Demo vencida' },
+        ]);
+      }
       default:
         // La cola solo está ligada a esas dos claves de ruteo; un tipo
         // distinto no debería llegar aquí. Si llegara, se registra y se deja
@@ -68,8 +92,23 @@ class MessagingBootstrap implements OnApplicationBootstrap, OnModuleDestroy {
           { messageId: envelope.messageId, type: envelope.type, correlationId: envelope.correlationId },
           'Tipo de mensaje no esperado en esta cola',
         );
-        return Promise.resolve();
+        return;
     }
+  }
+
+  /** Sin `userId` no hay a quién mostrar la traza. */
+  private traceAfterCommit(
+    userId: string | undefined,
+    reservationId: string,
+    correlationId: string,
+    steps: Array<Pick<TraceInput, 'step' | 'status' | 'detail'>>,
+  ): AfterCommit | undefined {
+    if (!userId) return undefined;
+    return async () => {
+      for (const step of steps) {
+        this.telemetry.trace({ ...step, userId, reservationId, correlationId });
+      }
+    };
   }
 
   async onModuleDestroy(): Promise<void> {

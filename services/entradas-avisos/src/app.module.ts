@@ -9,6 +9,7 @@ import { HealthController } from './health/health.controller';
 import { PostgresHealthIndicator } from './health/postgres.indicator';
 import { MessagingModule } from './messaging/messaging.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { DEMO_TELEMETRY, demoTelemetryProvider } from './telemetry';
 import { TicketsModule } from './tickets/tickets.module';
 
 @Module({
@@ -40,8 +41,9 @@ export class AppModule {
           provide: EntradasDatabase,
           useFactory: () => new EntradasDatabase(config.DATABASE_URL),
         },
+        demoTelemetryProvider,
       ],
-      exports: [ENTRADAS_CONFIG, EntradasDatabase],
+      exports: [ENTRADAS_CONFIG, EntradasDatabase, DEMO_TELEMETRY],
     };
   }
 }
