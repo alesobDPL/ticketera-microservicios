@@ -2,12 +2,13 @@ import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 import { createLoggerParams } from '@ticketera/observability';
-import { LoggerModule } from 'nestjs-pino';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { ChargesController } from './charges/charges.controller';
 import { ChargesStore } from './charges/charges.store';
 import type { PasarelaConfig } from './config';
 import { HealthController } from './health/health.controller';
+import { createPasarelaTelemetry, DEMO_TELEMETRY } from './telemetry';
 
 @Module({
   controllers: [ChargesController, HealthController],
@@ -30,6 +31,17 @@ export class AppModule {
             destination,
           }),
         ),
+      ],
+      providers: [
+        {
+          provide: DEMO_TELEMETRY,
+          inject: [PinoLogger],
+          useFactory: (logger: PinoLogger) =>
+            createPasarelaTelemetry({
+              rabbitmqUrl: config.RABBITMQ_URL,
+              logger: logger.logger,
+            }),
+        },
       ],
     };
   }
