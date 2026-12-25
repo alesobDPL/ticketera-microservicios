@@ -25,6 +25,7 @@ export const TraceSchema = z.object({
   status: TraceStatusSchema,
   detail: z.string().max(500),
   occurredAt: z.iso.datetime({ offset: true }),
+  reservationId: z.uuid().optional(),
 });
 
 export const HeartbeatSchema = z.object({
