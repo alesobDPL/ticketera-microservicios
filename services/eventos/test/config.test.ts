@@ -45,4 +45,18 @@ describe('Configuración de eventos', () => {
       LOG_LEVEL: 'warn',
     });
   });
+
+  it('arranca sin RABBITMQ_URL y la lee cuando está', () => {
+    expect(readConfig(environment).RABBITMQ_URL).toBeUndefined();
+    expect(
+      readConfig({ ...environment, RABBITMQ_URL: 'amqp://localhost:5672' })
+        .RABBITMQ_URL,
+    ).toBe('amqp://localhost:5672');
+  });
+
+  it('rechaza una RABBITMQ_URL vacía', () => {
+    expect(() => readConfig({ ...environment, RABBITMQ_URL: '' })).toThrow(
+      'RABBITMQ_URL',
+    );
+  });
 });

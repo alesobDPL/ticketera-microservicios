@@ -9,6 +9,8 @@ const configSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4001),
   DATABASE_URL: z.string().trim().min(1),
   SEED_FILE: z.string().trim().min(1),
+  // Solo para el latido de demo: ni la salud ni el catálogo dependen de RabbitMQ.
+  RABBITMQ_URL: z.string().trim().min(1).optional(),
   MIGRATE_ON_START: startupFlag,
   SEED_ON_START: startupFlag,
   LOG_LEVEL: z

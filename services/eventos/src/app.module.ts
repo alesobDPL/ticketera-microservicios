@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 import { createLoggerParams } from '@ticketera/observability';
-import { LoggerModule } from 'nestjs-pino';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { CatalogRepository } from './catalog/catalog.repository';
 import { EventsController } from './catalog/events.controller';
@@ -12,6 +12,7 @@ import {
   HealthController,
   PostgresHealthIndicator,
 } from './health/health.controller';
+import { createEventosTelemetry, DEMO_TELEMETRY } from './telemetry';
 
 @Module({
   controllers: [EventsController, HealthController],
@@ -39,6 +40,16 @@ export class AppModule {
         {
           provide: CatalogDatabase,
           useFactory: () => new CatalogDatabase(config.DATABASE_URL),
+        },
+        {
+          provide: DEMO_TELEMETRY,
+          inject: [PostgresHealthIndicator, PinoLogger],
+          useFactory: (postgres: PostgresHealthIndicator, logger: PinoLogger) =>
+            createEventosTelemetry({
+              rabbitmqUrl: config.RABBITMQ_URL,
+              postgres,
+              logger: logger.logger,
+            }),
         },
       ],
     };

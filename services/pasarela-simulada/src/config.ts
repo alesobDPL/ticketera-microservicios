@@ -8,6 +8,8 @@ const configSchema = z.object({
   SLOW_ATTEMPT_DELAY_MS: z.coerce.number().int().positive().default(3000),
   SLOW_APPROVE_DELAY_MS: z.coerce.number().int().positive().default(1500),
   SLOW_FAILING_ATTEMPTS: z.coerce.number().int().positive().default(2),
+  // Solo para el latido de demo: ni la salud ni los cobros dependen de RabbitMQ.
+  RABBITMQ_URL: z.string().trim().min(1).optional(),
 });
 
 type ResolvedPasarelaConfig = z.infer<typeof configSchema>;
