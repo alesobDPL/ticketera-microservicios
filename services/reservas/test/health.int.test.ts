@@ -101,7 +101,8 @@ describe('Salud de reservas', () => {
 
   async function ready(status: number) {
     const server = request(app!.getHttpServer());
-    const deadline = Date.now() + 30_000;
+    // Cubre la reconexión con esperas de hasta 30 s más el arranque del broker.
+    const deadline = Date.now() + 150_000;
     do {
       const response = await server.get('/health/ready');
       if (response.status === status) return response;
@@ -199,7 +200,8 @@ describe('Salud de reservas', () => {
     } finally {
       await restored.close();
     }
-  });
+    // Reiniciar el broker suma su arranque y esperas de reconexión de hasta 30 s.
+  }, 300_000);
 
   it('devuelve 503 cuando Redis se detiene', async () => {
     const server = request(app!.getHttpServer());
