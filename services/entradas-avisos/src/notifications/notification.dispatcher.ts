@@ -4,9 +4,11 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import type { DemoTelemetry, TraceInput } from '@ticketera/messaging';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { ENTRADAS_CONFIG, type EntradasConfig } from '../config';
 import { EntradasDatabase } from '../db/database';
+import { DEMO_TELEMETRY } from '../telemetry';
 import { qrPng } from '../tickets/qr-image';
 import { signTicket } from '../tickets/ticket-code';
 import { Mailer } from './mailer';
@@ -44,6 +46,8 @@ interface ClaimedNotification {
   /** true si ya se marcó FAILED dentro de claim() (destinatario no permitido). */
   rejected: boolean;
   tickets: ClaimedTicket[];
+  userId: string | null;
+  correlationId: string | null;
 }
 
 /**
@@ -70,6 +74,7 @@ export class NotificationDispatcher
     @Inject(ENTRADAS_CONFIG) private readonly config: EntradasConfig,
     @InjectPinoLogger(NotificationDispatcher.name)
     private readonly logger: PinoLogger,
+    @Inject(DEMO_TELEMETRY) private readonly telemetry: DemoTelemetry,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -120,6 +125,7 @@ export class NotificationDispatcher
     attempted.add(claimed.id);
 
     if (claimed.rejected) {
+      this.trace(claimed, 'failed', 'No se pudo enviar el correo');
       return true;
     }
 
@@ -148,9 +154,15 @@ export class NotificationDispatcher
       });
 
       await this.markSent(claimed.id);
+      this.trace(claimed, 'ok', 'Correo enviado');
       this.logger.info({ reservationId: claimed.reservationId }, 'Correo enviado');
     } catch (error) {
-      await this.markFailed(claimed.id, claimed.attempts, error);
+      const delayMs = await this.markFailed(claimed.id, claimed.attempts, error);
+      if (delayMs === null) {
+        this.trace(claimed, 'failed', 'No se pudo enviar el correo');
+      } else {
+        this.trace(claimed, 'retry', `El correo falló. Reintento en ${delayMs / 1000} s`);
+      }
     }
 
     return true;
@@ -202,6 +214,8 @@ export class NotificationDispatcher
           attempts: notification.attempts,
           rejected: true,
           tickets: [],
+          userId: notification.user_id,
+          correlationId: notification.correlation_id,
         };
       }
 
@@ -227,8 +241,20 @@ export class NotificationDispatcher
         attempts: notification.attempts,
         rejected: false,
         tickets,
+        userId: notification.user_id,
+        correlationId: notification.correlation_id,
       };
     });
+  }
+
+  /** Las notificaciones sin comprador (anteriores a la 0003) no dejan traza. */
+  private trace(
+    { userId, correlationId, reservationId }: ClaimedNotification,
+    status: TraceInput['status'],
+    detail: string,
+  ): void {
+    if (!userId || !correlationId) return;
+    this.telemetry.trace({ step: 'avisos', status, detail, userId, correlationId, reservationId });
   }
 
   private async markSent(id: string): Promise<void> {
@@ -239,7 +265,8 @@ export class NotificationDispatcher
       .execute();
   }
 
-  private async markFailed(id: string, previousAttempts: number, error: unknown): Promise<void> {
+  /** Devuelve la espera hasta el próximo intento, o `null` si ya no habrá otro. */
+  private async markFailed(id: string, previousAttempts: number, error: unknown): Promise<number | null> {
     const attempts = previousAttempts + 1;
     const last_error = errorCodeOf(error);
 
@@ -249,7 +276,7 @@ export class NotificationDispatcher
         .set({ status: 'FAILED', attempts, last_error, next_attempt_at: null })
         .where('id', '=', id)
         .execute();
-      return;
+      return null;
     }
 
     const delayMs = RETRY_DELAYS_MS[attempts - 1] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1];
@@ -263,6 +290,7 @@ export class NotificationDispatcher
       })
       .where('id', '=', id)
       .execute();
+    return delayMs;
   }
 }
 

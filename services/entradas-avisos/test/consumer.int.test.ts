@@ -277,6 +277,20 @@ describe('Consumidor de entradas-avisos', () => {
     expect(await ticketsFor(reservationId)).toEqual([]);
   });
 
+  it('vence las entradas si demo_expired llega 2 s antes que confirmed, sin usar la DLQ (N7)', async () => {
+    await publisher.purgeQueue(DLQ);
+    const reservationId = randomUUID();
+    await publish(demoExpiredEnvelope(reservationId));
+    await delay(2_000);
+    await publish(confirmedEnvelope(reservationId, 'orden-invertido@demo.local', 2));
+
+    await eventually(async () => {
+      const rows = await ticketsFor(reservationId);
+      return rows.length === 2 && rows.every((row) => row.demo_expired) ? rows : undefined;
+    }, 'las entradas marcadas como vencidas');
+    expect((await publisher.checkQueue(DLQ)).messageCount).toBe(0);
+  });
+
   it('envía a la DLQ un mensaje con payload inválido sin crear filas', async () => {
     const invalid = {
       ...confirmedEnvelope(randomUUID(), 'invalido@demo.local', 1),

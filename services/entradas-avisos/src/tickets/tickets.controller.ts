@@ -118,7 +118,12 @@ export class TicketsController {
 
     // Perdió la carrera (decisión 8): otro UPDATE ganó primero. Se informa el usedAt guardado.
     const current = await this.tickets.findByIdAndOwner(row.id, ownerEmail);
-    return { result: 'already_used', usedAt: toIso(current?.used_at ?? row.used_at) };
+    const usedAt = toIso(current?.used_at ?? row.used_at);
+    // El UPDATE tampoco toca una entrada que venció entre la lectura y la escritura (N6).
+    if (current?.demo_expired) {
+      return { result: 'demo_expired', usedAt };
+    }
+    return { result: 'already_used', usedAt };
   }
 
   private async toTicket(row: TicketRow): Promise<Ticket> {
