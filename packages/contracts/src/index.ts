@@ -1,6 +1,7 @@
 export * from './api';
 export * from './auth';
 export * from './catalog';
+export * from './demo';
 export * from './envelope';
 export * from './http';
 export * from './messages';

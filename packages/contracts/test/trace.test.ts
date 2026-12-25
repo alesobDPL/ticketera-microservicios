@@ -24,6 +24,20 @@ test('acepta una traza de reintento de pagos', () => {
   expect(TraceSchema.parse(trace)).toEqual(trace);
 });
 
+test('acepta una traza con reservationId', () => {
+  const withReservation = {
+    ...trace,
+    reservationId: 'c427a836-9eac-4db4-9814-bf1b75dea715',
+  };
+  expect(TraceSchema.parse(withReservation)).toEqual(withReservation);
+});
+
+test('rechaza una traza con reservationId que no es uuid', () => {
+  expect(
+    TraceSchema.safeParse({ ...trace, reservationId: 'no-es-un-uuid' }).success,
+  ).toBe(false);
+});
+
 test('rechaza detalles de más de 500 caracteres', () => {
   expect(
     TraceSchema.safeParse({ ...trace, detail: 'a'.repeat(501) }).success,

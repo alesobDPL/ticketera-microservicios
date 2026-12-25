@@ -56,6 +56,7 @@ export const ReservationConfirmedPayloadSchema = z.object({
   seats: ReservationSchema.shape.seats,
   totalClp: ReservationSchema.shape.totalClp,
   confirmedAt: z.iso.datetime({ offset: true }),
+  userId: z.uuid().optional(),
 });
 
 export const ReservationCancelledPayloadSchema = z.object({
@@ -66,7 +67,10 @@ export const ReservationCancelledPayloadSchema = z.object({
 
 export const ReservationExpiredPayloadSchema = ReservationCancelledPayloadSchema;
 
-export const ReservationDemoExpiredPayloadSchema = z.object({ reservationId: z.uuid() });
+export const ReservationDemoExpiredPayloadSchema = z.object({
+  reservationId: z.uuid(),
+  userId: z.uuid().optional(),
+});
 
 export const PaymentsChargeSchema = envelopeSchema(
   MESSAGE_TYPES.PAYMENTS_CHARGE,

@@ -67,3 +67,18 @@ test('exporta la cabecera interna de correo y conserva la de usuario', () => {
   expect(INTERNAL_USER_EMAIL_HEADER).toBe('x-user-email');
   expect(INTERNAL_USER_HEADER).toBe('x-user-id');
 });
+
+test('publica los códigos de error del modo demo con su estado y mensaje', () => {
+  expect(ERROR_CODES.reservation_not_expirable).toEqual({
+    status: 409,
+    message: 'Esta reserva ya no se puede vencer.',
+  });
+  expect(ERROR_CODES.demo_stream_limit).toEqual({
+    status: 429,
+    message: 'Tienes demasiadas consolas abiertas. Cierra una pestaña.',
+  });
+  expect(ERROR_CODES.demo_unavailable).toEqual({
+    status: 503,
+    message: 'El modo demo no está disponible. Prueba de nuevo.',
+  });
+});
