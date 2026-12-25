@@ -1,15 +1,18 @@
 import {
+  Inject,
   Injectable,
   Logger,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import type { DemoTelemetry } from '@ticketera/messaging';
 import { getInstanceId } from '@ticketera/observability';
 import { sql } from 'kysely';
 import type { ReservasConfig } from '../config';
 import { ReservasDatabase } from '../db/database';
 import type { ReservasRedis } from '../redis';
 import { AvailabilityCache } from '../seats/availability.cache';
+import { DEMO_TELEMETRY } from '../telemetry';
 import { expireReservation } from './expire-reservation';
 
 const LOCK_KEY = 'reservas:sweep-lock';
@@ -28,6 +31,7 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly db: ReservasDatabase,
     private readonly redis: ReservasRedis,
     private readonly availability: AvailabilityCache,
+    @Inject(DEMO_TELEMETRY) private readonly telemetry: DemoTelemetry,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -134,6 +138,7 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
 
+    this.telemetry.trace(outcome.trace);
     this.logger.log({
       correlationId: outcome.envelope.correlationId,
       reservationId: id,

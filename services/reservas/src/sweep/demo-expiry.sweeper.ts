@@ -1,4 +1,5 @@
 import {
+  Inject,
   Injectable,
   Logger,
   type OnApplicationBootstrap,
@@ -6,13 +7,18 @@ import {
 } from '@nestjs/common';
 import { getInstanceId } from '@ticketera/observability';
 import { MESSAGE_TYPES } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import {
+  buildEnvelope,
+  writeOutbox,
+  type DemoTelemetry,
+} from '@ticketera/messaging';
 import { sql } from 'kysely';
 import type { ReservasConfig } from '../config';
 import { ReservasDatabase } from '../db/database';
 import type { ReservasRedis } from '../redis';
 import { AvailabilityCache } from '../seats/availability.cache';
 import { releaseSeats } from '../seats/seats.repository';
+import { DEMO_TELEMETRY } from '../telemetry';
 
 const LOCK_KEY = 'reservas:demo-sweep-lock';
 const LOCK_TTL_MS = 4500;
@@ -39,6 +45,7 @@ export class DemoExpirySweeper
     private readonly db: ReservasDatabase,
     private readonly redis: ReservasRedis,
     private readonly availability: AvailabilityCache,
+    @Inject(DEMO_TELEMETRY) private readonly telemetry: DemoTelemetry,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -206,10 +213,18 @@ export class DemoExpirySweeper
         payload: { reservationId: id, userId: reservation.user_id },
       });
       await writeOutbox(trx, message);
-      return { eventId, message };
+      return { eventId, message, userId: reservation.user_id };
     });
     if (result) {
-      const { message } = result;
+      const { message, userId } = result;
+      this.telemetry.trace({
+        correlationId: message.correlationId,
+        userId,
+        step: 'reservas',
+        status: 'failed',
+        detail: 'Demo vencida: asientos liberados',
+        reservationId: id,
+      });
       this.logger.log({
         correlationId: message.correlationId,
         reservationId: id,
