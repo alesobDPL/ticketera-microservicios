@@ -459,6 +459,9 @@ importers:
       '@ticketera/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@ticketera/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       '@ticketera/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -526,6 +529,9 @@ importers:
       '@ticketera/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@ticketera/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       '@ticketera/observability':
         specifier: workspace:*
         version: link:../../packages/observability
@@ -569,6 +575,9 @@ importers:
       '@testcontainers/postgresql':
         specifier: ^12.2.2
         version: 12.2.2(bare-buffer@3.7.4)(supports-color@8.1.1)
+      '@testcontainers/rabbitmq':
+        specifier: ^12.2.2
+        version: 12.2.3(bare-buffer@3.7.4)(supports-color@8.1.1)
       '@testcontainers/redis':
         specifier: ^12.2.2
         version: 12.2.2(bare-buffer@3.7.4)(supports-color@8.1.1)
@@ -690,6 +699,9 @@ importers:
       '@ticketera/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@ticketera/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       '@ticketera/observability':
         specifier: workspace:*
         version: link:../../packages/observability

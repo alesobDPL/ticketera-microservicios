@@ -16,6 +16,7 @@
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/terminus": "^11.0.0",
     "@ticketera/contracts": "workspace:*",
+    "@ticketera/messaging": "workspace:*",
     "@ticketera/observability": "workspace:*",
     "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@nestjs/testing": "^11.0.0",
     "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/rabbitmq": "^12.2.2",
     "@ticketera/reservas": "workspace:*",
     "@types/cookie-parser": "^1.4.10",
     "@types/pg": "^8.23.1",

@@ -6,12 +6,12 @@ module.exports = {
   // Jest ejecuta las pruebas en CommonJS. Kysely se distribuye como ESM.
   transform: {
     ...preset.transform,
-    '[/\\\\]kysely[/\\\\].*\\.js$': [
+    '[/\\\\](?:kysely|promise-breaker)[/\\\\].*\\.js$': [
       'ts-jest',
       { tsconfig: { allowJs: true, isolatedModules: true } },
     ],
   },
   transformIgnorePatterns: [
-    '[/\\\\]node_modules[/\\\\](?!\\.pnpm[/\\\\]|kysely[/\\\\])',
+    '[/\\\\]node_modules[/\\\\](?!\\.pnpm[/\\\\]|(?:kysely|promise-breaker)[/\\\\])',
   ],
 };
