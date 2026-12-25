@@ -269,4 +269,25 @@ describe('Telemetría demo', () => {
       step: 'reservas', status: 'ok', detail: 'sin consumidores',
     })).not.toThrow();
   });
+
+  // Va al final: cierra desde el broker todas las conexiones, incluida la compartida.
+  it('el broker declara la cola del consumidor con x-max-length 1000, también tras reconectar', async () => {
+    async function traceQueue(previous?: string): Promise<string | undefined> {
+      const { output } = await rabbit.exec([
+        'rabbitmqctl', '--quiet', '--formatter', 'json', 'list_queues', 'name', 'arguments',
+      ]);
+      return output.split('\n').find((line) => line.includes('amq.gen-')
+        && /x-max-length\D+1000\b/.test(line) && !(previous && line.includes(previous)))
+        ?.match(/amq\.gen-[\w-]+/)?.[0];
+    }
+
+    makeConsumer();
+    const first = await eventually(() => traceQueue(), 'la cola con límite');
+
+    const disconnected = once(connection, 'disconnect');
+    await rabbit.exec(['rabbitmqctl', 'close_all_connections', 'prueba de reconexión']);
+    await disconnected;
+
+    await eventually(() => traceQueue(first), 'la cola con límite tras reconectar');
+  });
 });
