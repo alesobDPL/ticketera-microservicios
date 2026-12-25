@@ -500,7 +500,7 @@ describe('Telemetría demo de reservas', () => {
     await eventually(
       async () => (await server.get('/health/ready')).status === 200,
       'la vuelta de RabbitMQ',
-      60_000,
+      150_000,
     );
-  });
+  }, 300_000);
 });
