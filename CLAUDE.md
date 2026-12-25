@@ -25,7 +25,7 @@ En el diseño, usar `ui-ux-pro-max:ui-ux-pro-max` y `ui-ux-pro-max:design-system
 
 Mientras Codex se quede sin cuota en sus 3 cuentas, el implementador de los encargos es un **subagente Sonnet** (herramienta Agent, sin `model` explícito u otro valor disponible más reciente que "opus"/"haiku", nunca Opus) en lugar de Codex, dentro del mismo worktree y rama que crea `enviar-encargo.ps1`/el encargo. Sigue el mismo encargo (Permitidos/Prohibidos/Lecturas/Criterios de aceptación) y el mismo flujo de `proyecto-ordenado`: commit solo en esa rama, nunca merge/push/main. Sonnet (la sesión) redacta el encargo, lanza el subagente y **audita el resultado de forma independiente** (lee el diff y repite las verificaciones), igual que con Codex — la sesión sigue sin escribir código de aplicación ella misma.
 
-Vigencia: hasta que el propietario avise que Codex volvió, o hasta terminar F4 y F5. Mientras esté vigente, reemplaza la primera regla de "Límites" de abajo.
+Vigencia: hasta que el propietario avise que Codex volvió (confirmado 2026-12-24: sigue para F6 y en adelante, sin atarse a terminar ninguna fase en particular). Mientras esté vigente, reemplaza la primera regla de "Límites" de abajo.
 
 ## Límites
 
