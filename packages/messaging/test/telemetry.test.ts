@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { AmqpConnectionManager, ChannelWrapper } from 'amqp-connection-manager';
+import type { Channel } from 'amqplib';
 import pino from 'pino';
-import { createDemoTelemetry, type HeartbeatReading, type TraceInput } from '../src';
+import {
+  createDemoTelemetry, createTraceConsumer, type HeartbeatReading, type TraceInput,
+} from '../src';
 
 function makeChannel(): ChannelWrapper {
   return {
@@ -410,5 +413,28 @@ describe('createDemoTelemetry', () => {
 
     expect(channel.publish).not.toHaveBeenCalled();
     expect(read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createTraceConsumer', () => {
+  it('declara la cola con x-max-length 1000, también tras reconectar', async () => {
+    const connection = makeConnection(makeChannel());
+    createTraceConsumer({ connection, logger: pino({ enabled: false }), onMessage: jest.fn() });
+    const [options] = (connection.createChannel as jest.Mock).mock.calls[0] as [
+      { setup(channel: Channel): Promise<void> },
+    ];
+    const channel = {
+      assertExchange: jest.fn(),
+      assertQueue: jest.fn().mockResolvedValue({ queue: 'amq.gen-prueba' }),
+      bindQueue: jest.fn(),
+      consume: jest.fn(),
+    };
+
+    // amqp-connection-manager vuelve a ejecutar setup en cada reconexión.
+    await options.setup(channel as unknown as Channel);
+    await options.setup(channel as unknown as Channel);
+
+    const declaration = ['', { exclusive: true, autoDelete: true, arguments: { 'x-max-length': 1000 } }];
+    expect(channel.assertQueue.mock.calls).toEqual([declaration, declaration]);
   });
 });

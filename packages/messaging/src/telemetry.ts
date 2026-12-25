@@ -6,6 +6,7 @@ import type { Logger } from 'pino';
 export const DEMO_TRACES_EXCHANGE = 'demo.traces';
 const MAX_DETAIL_LENGTH = 500;
 const PUBLISH_TIMEOUT_MS = 5_000;
+const TRACE_QUEUE_MAX_LENGTH = 1_000;
 
 export type TraceInput = Omit<Trace, 'kind' | 'service' | 'occurredAt'>;
 export type HeartbeatReading = Pick<Heartbeat, 'health' | 'breaker'>;
@@ -316,7 +317,11 @@ export function createTraceConsumer(options: TraceConsumerOptions): { close(): P
   const channel = connection.createChannel({
     async setup(ch: Channel) {
       await ch.assertExchange(DEMO_TRACES_EXCHANGE, 'topic', { durable: false });
-      const { queue } = await ch.assertQueue('', { exclusive: true, autoDelete: true });
+      const { queue } = await ch.assertQueue('', {
+        exclusive: true,
+        autoDelete: true,
+        arguments: { 'x-max-length': TRACE_QUEUE_MAX_LENGTH },
+      });
       await ch.bindQueue(queue, DEMO_TRACES_EXCHANGE, '#');
       await ch.consume(queue, (message) => {
         if (!message) return;
