@@ -17,8 +17,10 @@ function latestOf(traces: DemoTrace[]): DemoTrace {
 export function buildSaga(traces: DemoTrace[]): { correlationId: string | null; steps: SagaStepView[] } {
   const correlationId = traces.length > 0 ? latestOf(traces).correlationId : null;
 
+  const purchaseTraces = traces.filter((trace) => trace.correlationId === correlationId);
+
   const steps = STEP_ORDER.map((step): SagaStepView => {
-    const stepTraces = traces.filter((trace) => trace.step === step);
+    const stepTraces = purchaseTraces.filter((trace) => trace.step === step);
     if (stepTraces.length === 0) return { step, status: 'idle', detail: null };
     const latest = latestOf(stepTraces);
     return { step, status: latest.status, detail: latest.detail };

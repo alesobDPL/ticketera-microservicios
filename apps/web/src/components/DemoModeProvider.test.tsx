@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
-import { SessionProvider } from './SessionProvider';
+import { renderToString } from 'react-dom/server';
+import { SessionProvider, useSession } from './SessionProvider';
 import { DemoModeProvider, useDemoMode } from './DemoModeProvider';
 
 const STORAGE_KEY = 'ticketera.demo';
@@ -20,6 +21,14 @@ class FakeEventSource {
 
   close() {
     this.closed = true;
+  }
+
+  emitOpen() {
+    this.onopen?.();
+  }
+
+  emitMessage(payload: unknown) {
+    this.onmessage?.({ data: JSON.stringify(payload) });
   }
 
   emitError() {
@@ -145,4 +154,150 @@ it('onRepeatedFailure llama a refresh() de la sesión', async () => {
 
   const callsAfter = request.mock.calls.filter(([url]) => url === '/api/me').length;
   expect(callsAfter).toBeGreaterThan(callsBefore);
+});
+
+it('el primer render es inactivo aunque el modo esté guardado, y los efectos lo activan sin pisarlo', async () => {
+  window.localStorage.setItem(STORAGE_KEY, 'true');
+  const tree = (
+    <SessionProvider>
+      <DemoModeProvider>
+        <Probe />
+      </DemoModeProvider>
+    </SessionProvider>
+  );
+
+  const markup = renderToString(tree);
+  expect(markup).toContain('inactivo');
+
+  const container = document.body.appendChild(document.createElement('div'));
+  container.innerHTML = markup;
+  const onRecoverableError = jest.fn();
+  const setItem = jest.spyOn(Storage.prototype, 'setItem');
+
+  render(tree, { container, hydrate: true, onRecoverableError });
+  await act(async () => {});
+
+  expect(screen.getByText('activo')).toBeInTheDocument();
+  expect(window.localStorage.getItem(STORAGE_KEY)).toBe('true');
+  expect(setItem).not.toHaveBeenCalled();
+  expect(onRecoverableError).not.toHaveBeenCalled();
+  expect(FakeEventSource.instances).toHaveLength(0);
+
+  setItem.mockRestore();
+});
+
+const OTHER_USER = { id: '7c0f8f4e-91a4-4a9d-8d9a-f627f1984e14', name: 'Zorro Violeta', type: 'guest' } as const;
+
+const RESERVATION = {
+  id: 'b1f1b1f1-91a4-431b-9868-f627f1984e14',
+  eventId: 'c2f2c2f2-91a4-431b-9868-f627f1984e14',
+  status: 'HELD',
+  seats: [{ seatId: 'A-1', label: 'A1' }],
+  totalClp: 10000,
+  expiresAt: '2027-01-01T00:10:00Z',
+  secondsLeft: 600,
+  statusReason: null,
+  paymentRejectionReason: null,
+  refundStatus: null,
+  confirmedAt: null,
+} as const;
+
+const TRACE = {
+  id: 'aaaaaaaa-91a4-431b-9868-f627f1984e14',
+  kind: 'trace',
+  correlationId: 'd630ce34-91a4-431b-9868-f627f1984e14',
+  userId: USER.id,
+  service: 'reservas',
+  step: 'reservas',
+  status: 'started',
+  detail: 'Asientos retenidos',
+  occurredAt: '2027-01-01T00:00:00Z',
+} as const;
+
+let demoValue!: ReturnType<typeof useDemoMode>;
+let sessionValue!: ReturnType<typeof useSession>;
+
+function Capture() {
+  demoValue = useDemoMode();
+  sessionValue = useSession();
+  return null;
+}
+
+function snapshot() {
+  return {
+    traces: demoValue.traces.length,
+    services: demoValue.state?.rabbitmq.health ?? null,
+    fault: demoValue.fault.mode,
+    reservation: demoValue.activeReservation?.id ?? null,
+  };
+}
+
+const FILLED = { traces: 1, services: 'up', fault: 'fail', reservation: RESERVATION.id };
+const EMPTY = { traces: 0, services: null, fault: 'none', reservation: null };
+
+async function renderConnectedWithData(expireResponse: Promise<unknown> = new Promise(() => {})) {
+  request.mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === '/api/me') return { ok: true, status: 200, json: async () => ({ user: USER }) };
+    if (url === `/api/demo/reservations/${RESERVATION.id}/expire`) return expireResponse;
+    throw new Error(`fetch inesperado: ${url}`);
+  });
+  window.localStorage.setItem(STORAGE_KEY, 'true');
+
+  render(
+    <SessionProvider>
+      <DemoModeProvider>
+        <Capture />
+      </DemoModeProvider>
+    </SessionProvider>,
+  );
+  await act(async () => {});
+
+  const instance = FakeEventSource.instances[0]!;
+  act(() => {
+    instance.emitMessage({ type: 'state', state: { services: [], rabbitmq: { health: 'up', queueDepth: 0 } } });
+    instance.emitMessage({ type: 'fault', fault: { mode: 'fail', secondsLeft: 60 } });
+    instance.emitMessage({ type: 'trace', trace: TRACE });
+    demoValue.setActiveReservation(RESERVATION as never);
+  });
+  expect(snapshot()).toEqual(FILLED);
+  return instance;
+}
+
+it.each([
+  ['a null', null],
+  ['a otro usuario', OTHER_USER],
+])('cambiar el usuario %s vacía trazas, state, fault y la reserva activa', async (_label, nextUser) => {
+  await renderConnectedWithData();
+
+  await act(async () => { sessionValue.setUser(nextUser); });
+
+  expect(snapshot()).toEqual(EMPTY);
+});
+
+it('una caída y reconexión con el mismo usuario conserva trazas, state, fault y la reserva activa', async () => {
+  const instance = await renderConnectedWithData();
+
+  act(() => instance.emitError());
+  act(() => jest.advanceTimersByTime(1_000));
+  act(() => FakeEventSource.instances[1]!.emitOpen());
+  await act(async () => { sessionValue.setUser({ ...USER }); });
+
+  expect(demoValue.connection).toBe('open');
+  expect(snapshot()).toEqual(FILLED);
+});
+
+it('un expireActive pendiente no restaura la reserva del usuario anterior', async () => {
+  let resolveExpire!: (response: unknown) => void;
+  await renderConnectedWithData(new Promise((resolve) => { resolveExpire = resolve; }));
+
+  let pending!: Promise<void>;
+  act(() => { pending = demoValue.expireActive(); });
+  await act(async () => { sessionValue.setUser(null); });
+  await act(async () => {
+    resolveExpire({ ok: true, status: 200, json: async () => ({ reservation: { ...RESERVATION, status: 'DEMO_EXPIRED' } }) });
+    await pending;
+  });
+
+  expect(demoValue.activeReservation).toBeNull();
 });

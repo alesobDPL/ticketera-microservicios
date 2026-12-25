@@ -32,6 +32,15 @@ export function useDemoStream({ enabled, userId, onRepeatedFailure }: UseDemoStr
   const [traces, setTraces] = useState<DemoTrace[]>([]);
   const [fault, setFault] = useState<DemoFaultState>(IDLE_FAULT);
 
+  // Se ajusta durante el render para que ningún frame muestre datos del usuario anterior.
+  const [dataOwner, setDataOwner] = useState(userId);
+  if (dataOwner !== userId) {
+    setDataOwner(userId);
+    setState(null);
+    setTraces([]);
+    setFault(IDLE_FAULT);
+  }
+
   const onRepeatedFailureRef = useRef(onRepeatedFailure);
   useEffect(() => {
     onRepeatedFailureRef.current = onRepeatedFailure;

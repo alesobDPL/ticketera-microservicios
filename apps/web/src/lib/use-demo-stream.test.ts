@@ -231,3 +231,50 @@ it('cierra la conexión al desmontar', () => {
 
   expect(instance.closed).toBe(true);
 });
+
+const SAMPLE_FAULT = { mode: 'fail', secondsLeft: 60 } as const;
+const EMPTY_FAULT = { mode: 'none', secondsLeft: 0 };
+
+it.each([
+  ['a null', null],
+  ['a otro usuario', OTHER_USER_ID],
+])('cambiar userId %s vacía trazas, state y fault', (_label, nextUserId) => {
+  const { result, rerender } = renderHook(
+    (props: { userId: string | null }) => useDemoStream({ enabled: true, userId: props.userId, onRepeatedFailure: jest.fn() }),
+    { initialProps: { userId: USER_ID as string | null } },
+  );
+  const instance = FakeEventSource.instances[0]!;
+
+  act(() => {
+    instance.emitMessage({ type: 'state', state: SAMPLE_STATE });
+    instance.emitMessage({ type: 'fault', fault: SAMPLE_FAULT });
+    instance.emitMessage({ type: 'trace', trace: makeTrace(1) });
+  });
+  expect(result.current.fault).toEqual(SAMPLE_FAULT);
+
+  rerender({ userId: nextUserId });
+
+  expect(result.current.traces).toEqual([]);
+  expect(result.current.state).toBeNull();
+  expect(result.current.fault).toEqual(EMPTY_FAULT);
+});
+
+it('una caída y reconexión con el mismo usuario conserva trazas, state y fault', () => {
+  const { result } = renderHook(() => useDemoStream({ enabled: true, userId: USER_ID, onRepeatedFailure: jest.fn() }));
+  const instance = FakeEventSource.instances[0]!;
+
+  act(() => {
+    instance.emitMessage({ type: 'state', state: SAMPLE_STATE });
+    instance.emitMessage({ type: 'fault', fault: SAMPLE_FAULT });
+    instance.emitMessage({ type: 'trace', trace: makeTrace(1) });
+  });
+
+  act(() => instance.emitError());
+  act(() => jest.advanceTimersByTime(1_000));
+  act(() => FakeEventSource.instances[1]!.emitOpen());
+
+  expect(result.current.connection).toBe('open');
+  expect(result.current.traces).toHaveLength(1);
+  expect(result.current.state).toEqual(SAMPLE_STATE);
+  expect(result.current.fault).toEqual(SAMPLE_FAULT);
+});

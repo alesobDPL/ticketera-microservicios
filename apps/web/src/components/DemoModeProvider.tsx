@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  createContext, useCallback, useContext, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useState, type ReactNode,
 } from 'react';
 import type { DemoFault, DemoFaultState, DemoState, DemoTrace, Reservation } from '@ticketera/contracts';
 import { expireReservation, setDemoFault } from '../lib/demo';
@@ -41,7 +41,6 @@ const INACTIVE_DEMO_MODE: DemoModeValue = {
 const DemoModeContext = createContext<DemoModeValue | null>(null);
 
 function readStoredActive(): boolean {
-  if (typeof window === 'undefined') return false;
   try {
     return window.localStorage.getItem(STORAGE_KEY) === 'true';
   } catch {
@@ -59,7 +58,7 @@ function writeStoredActive(active: boolean): void {
 
 export function DemoModeProvider({ children }: { children: ReactNode }) {
   const session = useSession();
-  const [active, setActiveState] = useState<boolean>(() => readStoredActive());
+  const [active, setActiveState] = useState(false);
   const [activeReservation, setActiveReservation] = useState<Reservation | null>(null);
 
   const setActive = useCallback((value: boolean) => {
@@ -69,6 +68,17 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
 
   const hasSession = session.status === 'ready' && session.user !== null;
   const userId = hasSession ? (session.user as NonNullable<typeof session.user>).id : null;
+
+  const [reservationOwner, setReservationOwner] = useState(userId);
+  if (reservationOwner !== userId) {
+    setReservationOwner(userId);
+    setActiveReservation(null);
+  }
+
+  // El valor guardado se lee tras montar: el primer render debe coincidir con el del servidor.
+  useEffect(() => {
+    if (readStoredActive()) setActiveState(true);
+  }, []);
 
   const onRepeatedFailure = useCallback(() => {
     void session.refresh();
@@ -87,7 +97,8 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   const expireActive = useCallback(async () => {
     if (!activeReservation) return;
     const reservation = await expireReservation(activeReservation.id);
-    setActiveReservation(reservation);
+    // Si entretanto cambió el usuario o la reserva activa, la respuesta ya no aplica.
+    setActiveReservation((current) => (current?.id === reservation.id ? reservation : current));
   }, [activeReservation]);
 
   const value: DemoModeValue = {

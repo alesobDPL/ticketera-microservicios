@@ -75,3 +75,22 @@ it('currentPaymentStep devuelve null si no hay ninguna traza de pagos para esa r
 
   expect(currentPaymentStep(traces, reservationId)).toBeNull();
 });
+
+it('calcula los cuatro pasos solo con las trazas de la compra más reciente', () => {
+  const first = (['reservas', 'pagos', 'entradas', 'avisos'] as const).map((step, index) => trace({
+    correlationId: 'primera-compra', step, status: 'ok', detail: `ok ${step}`, occurredAt: `2027-01-01T00:00:0${index}Z`,
+  }));
+  const second = trace({
+    step: 'reservas', status: 'started', detail: 'Asientos retenidos', occurredAt: '2027-01-01T00:01:00Z',
+  });
+
+  expect(buildSaga([...first, second])).toEqual({
+    correlationId,
+    steps: [
+      { step: 'reservas', status: 'started', detail: 'Asientos retenidos' },
+      { step: 'pagos', status: 'idle', detail: null },
+      { step: 'entradas', status: 'idle', detail: null },
+      { step: 'avisos', status: 'idle', detail: null },
+    ],
+  });
+});
