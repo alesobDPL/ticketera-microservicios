@@ -13,6 +13,7 @@ type ReservationFailure =
   | { code: 'seats_unavailable'; seats: string[] }
   | { code: 'active_hold_exists'; reservationId: string }
   | { code: 'reservation_not_held'; status: ReservationStatus }
+  | { code: 'reservation_not_expirable'; status: ReservationStatus }
   | {
       code: 'reservation_expired' | 'payment_already_started';
       reservationId: string;

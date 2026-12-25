@@ -25,6 +25,7 @@ import { ReservationsService } from './reservations/reservations.service';
 import { AvailabilityCache } from './seats/availability.cache';
 import { SeatStatesController } from './seats/seat-states.controller';
 import { SeatsRepository } from './seats/seats.repository';
+import { DemoExpirySweeper } from './sweep/demo-expiry.sweeper';
 import { ExpirySweeper } from './sweep/expiry.sweeper';
 
 @Module({
@@ -130,6 +131,15 @@ export class AppModule {
             redis: ReservasRedis,
             availability: AvailabilityCache,
           ) => new ExpirySweeper(config, db, redis, availability),
+        },
+        {
+          provide: DemoExpirySweeper,
+          inject: [ReservasDatabase, REDIS, AvailabilityCache],
+          useFactory: (
+            db: ReservasDatabase,
+            redis: ReservasRedis,
+            availability: AvailabilityCache,
+          ) => new DemoExpirySweeper(config, db, redis, availability),
         },
       ],
     };

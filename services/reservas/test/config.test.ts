@@ -20,6 +20,7 @@ describe('Configuración de reservas', () => {
       SWEEP_ENABLED: true,
       SWEEP_INTERVAL_MS: 5000,
       PAYMENT_WINDOW_SECONDS: 120,
+      GUEST_PURCHASE_TTL_MIN: 30,
       OUTBOX_RELAY_INTERVAL_MS: 500,
       OUTBOX_MAX_ATTEMPTS: 10,
       OUTBOX_RELAY_ENABLED: true,
@@ -35,6 +36,7 @@ describe('Configuración de reservas', () => {
         SWEEP_ENABLED: 'false',
         SWEEP_INTERVAL_MS: '250',
         PAYMENT_WINDOW_SECONDS: '90',
+        GUEST_PURCHASE_TTL_MIN: '45',
         RABBITMQ_URL: 'amqp://localhost:5672',
         OUTBOX_RELAY_ENABLED: 'false',
         OUTBOX_RELAY_INTERVAL_MS: '250',
@@ -47,12 +49,19 @@ describe('Configuración de reservas', () => {
       SWEEP_ENABLED: false,
       SWEEP_INTERVAL_MS: 250,
       PAYMENT_WINDOW_SECONDS: 90,
+      GUEST_PURCHASE_TTL_MIN: 45,
       RABBITMQ_URL: 'amqp://localhost:5672',
       OUTBOX_RELAY_ENABLED: false,
       OUTBOX_RELAY_INTERVAL_MS: 250,
       OUTBOX_MAX_ATTEMPTS: 5,
       LOG_LEVEL: 'debug',
     });
+  });
+
+  it('acepta GUEST_PURCHASE_TTL_MIN en 0 para desactivar el barrido demo', () => {
+    expect(
+      readConfig({ ...environment, GUEST_PURCHASE_TTL_MIN: '0' }),
+    ).toMatchObject({ GUEST_PURCHASE_TTL_MIN: 0 });
   });
 
   it.each([
@@ -65,6 +74,8 @@ describe('Configuración de reservas', () => {
     ['PAYMENT_WINDOW_SECONDS', '-1'],
     ['PAYMENT_WINDOW_SECONDS', '1.5'],
     ['PAYMENT_WINDOW_SECONDS', 'abc'],
+    ['GUEST_PURCHASE_TTL_MIN', '-1'],
+    ['GUEST_PURCHASE_TTL_MIN', '1.5'],
     ['RABBITMQ_URL', ' '],
     ['OUTBOX_RELAY_ENABLED', '1'],
     ['OUTBOX_RELAY_INTERVAL_MS', '0'],

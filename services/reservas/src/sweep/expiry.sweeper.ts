@@ -5,14 +5,12 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { getInstanceId } from '@ticketera/observability';
-import { MESSAGE_TYPES } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
 import { sql } from 'kysely';
 import type { ReservasConfig } from '../config';
 import { ReservasDatabase } from '../db/database';
 import type { ReservasRedis } from '../redis';
 import { AvailabilityCache } from '../seats/availability.cache';
-import { releaseSeats } from '../seats/seats.repository';
+import { expireReservation } from './expire-reservation';
 
 const LOCK_KEY = 'reservas:sweep-lock';
 const LOCK_TTL_MS = 4500;
@@ -121,81 +119,27 @@ export class ExpirySweeper implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async expireReservation(id: string): Promise<string | undefined> {
-    const result = await this.db.transaction().execute(async (trx) => {
-      const reservation = await trx
-        .selectFrom('reservations')
-        .select([
-          'event_id',
-          'status',
-          'correlation_id',
-          sql<boolean>`expires_at <= now()`.as('expired'),
-        ])
-        .where('id', '=', id)
-        .forUpdate()
-        .skipLocked()
-        .executeTakeFirst();
+    const outcome = await this.db
+      .transaction()
+      .execute((trx) => expireReservation(trx, { id, ignoreDeadline: false }));
 
-      if (
-        !reservation ||
-        (reservation.status !== 'HELD' &&
-          reservation.status !== 'PAYMENT_PENDING') ||
-        !reservation.expired
-      ) {
-        this.logger.debug({
-          reservationId: id,
-          msg: 'La reserva ya no se puede vencer',
-        });
-        return;
-      }
-
-      const eventId = reservation.event_id;
-      const seats = trx
-        .selectFrom('event_seats')
-        .where('event_id', '=', eventId)
-        .where('reservation_id', '=', id);
-      const { count } = await seats
-        .select(sql<number>`count(*)::int`.as('count'))
-        .executeTakeFirstOrThrow();
-      const lockedSeats = await seats
-        .select('seat_id')
-        .orderBy('seat_id')
-        .forUpdate()
-        .skipLocked()
-        .execute();
-      if (lockedSeats.length !== count) {
-        this.logger.debug({
-          reservationId: id,
-          msg: 'Hay asientos de la reserva bloqueados',
-        });
-        return;
-      }
-
-      // releaseSeats reutiliza los bloqueos de asiento que ya tiene esta transacción.
-      await releaseSeats(trx, id, eventId);
-      const reason =
-        reservation.status === 'HELD' ? 'hold_expired' : 'payment_expired';
-      await trx
-        .updateTable('reservations')
-        .set({ status: 'EXPIRED', status_reason: reason })
-        .where('id', '=', id)
-        .execute();
-      const message = buildEnvelope({
-        type: MESSAGE_TYPES.RESERVATION_EXPIRED,
-        correlationId: reservation.correlation_id,
-        payload: { reservationId: id, eventId, reason },
-      });
-      await writeOutbox(trx, message);
-      return { eventId, message };
-    });
-    if (result) {
-      const { message } = result;
-      this.logger.log({
-        correlationId: message.correlationId,
+    if (outcome.kind !== 'expired') {
+      this.logger.debug({
         reservationId: id,
-        messageId: message.messageId,
-        type: message.type,
+        msg:
+          outcome.kind === 'skipped'
+            ? 'Hay asientos de la reserva bloqueados'
+            : 'La reserva ya no se puede vencer',
       });
-      return result.eventId;
+      return;
     }
+
+    this.logger.log({
+      correlationId: outcome.envelope.correlationId,
+      reservationId: id,
+      messageId: outcome.envelope.messageId,
+      type: outcome.envelope.type,
+    });
+    return outcome.eventId;
   }
 }
