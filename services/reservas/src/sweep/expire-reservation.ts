@@ -1,11 +1,21 @@
 import { MESSAGE_TYPES, type ReservationStatus } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import {
+  buildEnvelope,
+  writeOutbox,
+  type TraceInput,
+} from '@ticketera/messaging';
 import { sql, type Transaction } from 'kysely';
 import type { Database } from '../db/database';
 import { releaseSeats } from '../seats/seats.repository';
 
 export type ExpireOutcome =
-  | { kind: 'expired'; eventId: string; envelope: ReturnType<typeof buildEnvelope> }
+  | {
+      kind: 'expired';
+      eventId: string;
+      envelope: ReturnType<typeof buildEnvelope>;
+      // Quien llama la emite después del commit.
+      trace: TraceInput;
+    }
   | { kind: 'already_expired' }
   | { kind: 'not_found' }
   | { kind: 'not_expirable'; status: ReservationStatus }
@@ -36,6 +46,7 @@ export async function expireReservation(
       'event_id',
       'status',
       'correlation_id',
+      'user_id',
       sql<boolean>`expires_at <= now()`.as('expired'),
     ])
     .where('id', '=', id);
@@ -94,5 +105,16 @@ export async function expireReservation(
     payload: { reservationId: id, eventId, reason },
   });
   await writeOutbox(trx, envelope);
-  return { kind: 'expired', eventId, envelope };
+  const trace: TraceInput = {
+    correlationId: reservation.correlation_id,
+    userId: reservation.user_id,
+    step: 'reservas',
+    status: 'failed',
+    detail:
+      reason === 'hold_expired'
+        ? 'Venció la retención: asientos liberados'
+        : 'Venció el plazo de pago: asientos liberados',
+    reservationId: id,
+  };
+  return { kind: 'expired', eventId, envelope, trace };
 }

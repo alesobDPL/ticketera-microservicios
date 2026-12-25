@@ -1,5 +1,10 @@
 import { MESSAGE_TYPES, type F3Message } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import {
+  buildEnvelope,
+  writeOutbox,
+  type DemoTelemetry,
+  type TraceInput,
+} from '@ticketera/messaging';
 import { sql, type Transaction } from 'kysely';
 import type { Logger } from 'pino';
 import type { Database } from '../db/database';
@@ -14,6 +19,7 @@ export class PaymentResultHandler {
     private readonly seats: SeatsRepository,
     private readonly availability: AvailabilityCache,
     private readonly logger: Pick<Logger, 'info' | 'warn' | 'error'>,
+    private readonly telemetry: DemoTelemetry,
   ) {}
 
   async handle(
@@ -49,6 +55,16 @@ export class PaymentResultHandler {
 
     const eventId = reservation.event_id;
     const envelopeContext = { correlationId, causationId: messageId };
+    // Solo se llama desde los efectos posteriores al commit.
+    const trace = (status: TraceInput['status'], detail: string) =>
+      this.telemetry.trace({
+        correlationId: reservation.correlation_id,
+        userId: reservation.user_id,
+        step: 'reservas',
+        status,
+        detail,
+        reservationId,
+      });
 
     if (decision === 'refund') {
       await trx
@@ -66,6 +82,7 @@ export class PaymentResultHandler {
       );
       return async () => {
         this.logger.warn(context, 'Pago tardío; se pide el reembolso');
+        trace('retry', 'Pago tardío: se pide el reembolso');
       };
     }
 
@@ -77,8 +94,11 @@ export class PaymentResultHandler {
         .execute();
       return async () => {
         this.logger.info(context, 'Resultado aplicado');
+        trace('failed', 'Venció; el cobro fue reembolsado');
       };
     }
+
+    let applied: Pick<TraceInput, 'status' | 'detail'> | undefined;
 
     if (decision === 'confirm') {
       await this.seats.sellSeats(trx, reservationId, eventId);
@@ -109,9 +129,11 @@ export class PaymentResultHandler {
           seats: await this.reservations.findSeats(reservationId, trx),
           totalClp: reservation.total_clp,
           confirmedAt: confirmed_at!.toISOString(),
+          userId: reservation.user_id,
         },
       });
       await writeOutbox(trx, confirmed);
+      applied = { status: 'ok', detail: 'Pago aprobado: asientos vendidos' };
     } else if (message.type === MESSAGE_TYPES.PAYMENT_REJECTED) {
       await releaseSeats(trx, reservationId, eventId);
       await trx
@@ -131,10 +153,15 @@ export class PaymentResultHandler {
           payload: { reservationId, eventId, reason: 'payment_rejected' },
         }),
       );
+      applied = {
+        status: 'failed',
+        detail: `Compensación: pago rechazado (${message.payload.reason}), asientos liberados`,
+      };
     }
 
     return async () => {
       this.logger.info(context, 'Resultado aplicado');
+      if (applied) trace(applied.status, applied.detail);
       await this.availability.invalidate([eventId]);
     };
   }

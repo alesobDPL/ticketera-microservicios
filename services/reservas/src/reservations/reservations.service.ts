@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   MESSAGE_TYPES,
   type InternalCreateHoldRequest,
@@ -6,7 +6,11 @@ import {
   type Reservation,
   type ReservationResponse,
 } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import {
+  buildEnvelope,
+  writeOutbox,
+  type DemoTelemetry,
+} from '@ticketera/messaging';
 import { readPaymentWindowSeconds } from '../config';
 import { ReservasDatabase } from '../db/database';
 import { AvailabilityCache } from '../seats/availability.cache';
@@ -15,6 +19,7 @@ import { handleHoldFailure, ReservationError } from './errors';
 import { decidePay } from './pay-rules';
 import { ReservationsRepository } from './reservations.repository';
 import { expireReservation } from '../sweep/expire-reservation';
+import { DEMO_TELEMETRY } from '../telemetry';
 
 export function computeTotal(priceClp: number, seatCount: number): number {
   if (!Number.isInteger(seatCount) || seatCount < 1) {
@@ -60,6 +65,7 @@ export class ReservationsService {
     private readonly reservations: ReservationsRepository,
     private readonly seats: SeatsRepository,
     private readonly availability: AvailabilityCache,
+    @Inject(DEMO_TELEMETRY) private readonly telemetry: DemoTelemetry,
   ) {}
 
   async hold(
@@ -108,6 +114,15 @@ export class ReservationsService {
         );
         continue;
       }
+      const labels = response.reservation.seats.map(({ label }) => label);
+      this.telemetry.trace({
+        correlationId,
+        userId,
+        step: 'reservas',
+        status: 'started',
+        detail: `Asientos ${labels.join(', ')} retenidos`,
+        reservationId: response.reservation.id,
+      });
       await this.availability.invalidate([eventId]);
       return response;
     }
@@ -193,6 +208,14 @@ export class ReservationsService {
         };
       });
     if (message) {
+      this.telemetry.trace({
+        correlationId: message.correlationId,
+        userId,
+        step: 'reservas',
+        status: 'ok',
+        detail: 'Saga iniciada: payments.charge al outbox',
+        reservationId: id,
+      });
       this.logger.log({
         correlationId: message.correlationId,
         reservationId: id,
@@ -237,6 +260,14 @@ export class ReservationsService {
         await writeOutbox(trx, message);
         return { eventId: reservation.eventId, message };
       });
+    this.telemetry.trace({
+      correlationId: message.correlationId,
+      userId,
+      step: 'reservas',
+      status: 'failed',
+      detail: 'Asientos liberados por el comprador',
+      reservationId: id,
+    });
     this.logger.log({
       correlationId: message.correlationId,
       reservationId: id,
@@ -272,6 +303,7 @@ export class ReservationsService {
       case 'already_expired':
         return this.withSeats(await this.reservations.findById(userId, id));
       case 'expired': {
+        this.telemetry.trace(outcome.trace);
         this.logger.log({
           correlationId: outcome.envelope.correlationId,
           reservationId: id,
