@@ -46,6 +46,7 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
   let probe: ChannelWrapper | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let beating: Promise<void> | undefined;
+  let pendingBeat = false;
   let stopped = false;
   let outageWarned = false;
 
@@ -216,11 +217,17 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
     publish(routingKey, parsed.data);
   }
 
+  // Los latidos del intervalo se descartan si ya hay uno en curso.
   function triggerBeat(): void {
     if (stopped || beating) return;
     beating = beatNow()
       .catch((err: unknown) => logger.warn({ err }, 'Falló el latido de telemetría demo'))
-      .finally(() => { beating = undefined; });
+      .finally(() => {
+        beating = undefined;
+        if (!pendingBeat) return;
+        pendingBeat = false;
+        triggerBeat();
+      });
   }
 
   return {
@@ -254,12 +261,15 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
       }
     },
 
+    // El latido en curso pudo leer un estado anterior: se deja uno pendiente.
     beat() {
-      triggerBeat();
+      if (beating) pendingBeat = true;
+      else triggerBeat();
     },
 
     async stop() {
       stopped = true;
+      pendingBeat = false;
       if (timer) {
         clearInterval(timer);
         timer = undefined;

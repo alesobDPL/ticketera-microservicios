@@ -10,6 +10,7 @@ import { MESSAGE_TYPES } from '@ticketera/contracts';
 import {
   createAmqpConnection,
   startMessaging,
+  type DemoTelemetry,
   type MessagingHandle,
 } from '@ticketera/messaging';
 import { createLoggerParams } from '@ticketera/observability';
@@ -32,6 +33,11 @@ import {
 import { RefundHandler, type RefundResult } from './refunds/refund.handler';
 import { RefundsRepository } from './refunds/refunds.repository';
 import { PendingReconciler } from './reconcile/pending.reconciler';
+import {
+  createPagosTelemetry,
+  DEMO_TELEMETRY,
+  DemoTelemetryRuntime,
+} from './telemetry';
 
 export const CIRCUIT_BREAKER = Symbol('CIRCUIT_BREAKER');
 
@@ -120,6 +126,10 @@ class ReconcilerRuntime implements OnApplicationBootstrap, OnModuleDestroy {
 })
 export class AppModule {
   static register(config: PagosConfig): DynamicModule {
+    // La telemetría necesita el circuito y el circuito le avisa: esta referencia,
+    // propia de cada aplicación, evita inyectarlos mutuamente.
+    let telemetry: DemoTelemetry | undefined;
+
     return {
       module: AppModule,
       imports: [
@@ -158,17 +168,56 @@ export class AppModule {
               failureThreshold: config.CIRCUIT_FAILURE_THRESHOLD,
               windowMs: config.CIRCUIT_WINDOW_MS,
               openMs: config.CIRCUIT_OPEN_MS,
+              onStateChange: () => telemetry?.beat(),
               logger: logger.logger,
             }),
         },
         {
+          provide: DEMO_TELEMETRY,
+          inject: [
+            AMQP_CONNECTION,
+            CIRCUIT_BREAKER,
+            PostgresHealthIndicator,
+            RabbitmqHealthIndicator,
+            PinoLogger,
+          ],
+          useFactory: (
+            connection: ReturnType<typeof createAmqpConnection>,
+            breaker: CircuitBreaker,
+            postgres: PostgresHealthIndicator,
+            rabbitmq: RabbitmqHealthIndicator,
+            logger: PinoLogger,
+          ) => {
+            telemetry = createPagosTelemetry({
+              connection,
+              breaker,
+              postgres,
+              rabbitmq,
+              logger: logger.logger,
+            });
+            return telemetry;
+          },
+        },
+        {
+          provide: DemoTelemetryRuntime,
+          inject: [DEMO_TELEMETRY],
+          useFactory: (demo: DemoTelemetry) => new DemoTelemetryRuntime(demo),
+        },
+        {
           provide: ChargeExecutor,
-          inject: [ChargesRepository, PasarelaClient, CIRCUIT_BREAKER, PinoLogger],
+          inject: [
+            ChargesRepository,
+            PasarelaClient,
+            CIRCUIT_BREAKER,
+            PinoLogger,
+            DEMO_TELEMETRY,
+          ],
           useFactory: (
             charges: ChargesRepository,
             pasarela: PasarelaClient,
             breaker: CircuitBreaker,
             logger: PinoLogger,
+            demo: DemoTelemetry,
           ) =>
             new ChargeExecutor(
               charges,
@@ -176,16 +225,24 @@ export class AppModule {
               breaker,
               logger.logger,
               config.CHARGE_RETRY_BASE_DELAY_MS,
+              undefined,
+              demo,
             ),
         },
         {
           provide: ChargeHandler,
-          inject: [ChargesRepository, ChargeExecutor, PinoLogger],
+          inject: [
+            ChargesRepository,
+            ChargeExecutor,
+            PinoLogger,
+            DEMO_TELEMETRY,
+          ],
           useFactory: (
             charges: ChargesRepository,
             executor: ChargeExecutor,
             logger: PinoLogger,
-          ) => new ChargeHandler(charges, executor, logger.logger),
+            demo: DemoTelemetry,
+          ) => new ChargeHandler(charges, executor, logger.logger, demo),
         },
         {
           provide: RefundHandler,
@@ -195,6 +252,7 @@ export class AppModule {
             PasarelaClient,
             PinoLogger,
             PagosDatabase,
+            DEMO_TELEMETRY,
           ],
           useFactory: (
             charges: ChargesRepository,
@@ -202,6 +260,7 @@ export class AppModule {
             pasarela: PasarelaClient,
             logger: PinoLogger,
             db: PagosDatabase,
+            demo: DemoTelemetry,
           ) =>
             new RefundHandler(
               charges,
@@ -211,6 +270,7 @@ export class AppModule {
               config.CHARGE_RETRY_BASE_DELAY_MS,
               undefined,
               db,
+              demo,
             ),
         },
         {
@@ -222,6 +282,7 @@ export class AppModule {
             RefundHandler,
             PagosDatabase,
             PinoLogger,
+            DEMO_TELEMETRY,
           ],
           useFactory: (
             charges: ChargesRepository,
@@ -230,6 +291,7 @@ export class AppModule {
             refundHandler: RefundHandler,
             db: PagosDatabase,
             logger: PinoLogger,
+            demo: DemoTelemetry,
           ) =>
             new PendingReconciler({
               charges,
@@ -240,6 +302,7 @@ export class AppModule {
               logger: logger.logger,
               intervalMs: config.PENDING_RECONCILE_INTERVAL_MS,
               staleAfterMs: config.PENDING_STALE_AFTER_MS,
+              telemetry: demo,
             }),
         },
         {
