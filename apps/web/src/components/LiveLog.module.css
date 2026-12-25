@@ -1,0 +1,79 @@
+.livelog {
+  --livelog-bg: var(--surface-sunken);
+  --livelog-height: calc(var(--space-40) * 7);
+
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.title {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-semibold);
+}
+
+.toggle {
+  min-block-size: calc(var(--space-40) + var(--space-4));
+  min-inline-size: calc(var(--space-40) + var(--space-4));
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--font-semibold);
+  cursor: pointer;
+}
+
+.viewport {
+  max-block-size: var(--livelog-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--livelog-bg);
+}
+
+.entries {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size-base) * 0.8125);
+}
+
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-12);
+  padding-block: var(--space-4);
+}
+
+.entry time,
+.correlation {
+  color: var(--text-muted);
+}
+
+.entry[data-status='ok'] .status {
+  color: var(--accent);
+}
+
+.entry[data-status='retry'] .status {
+  color: var(--warning-text);
+}
+
+.entry[data-status='failed'] .status {
+  color: var(--danger-text);
+}
+
+.detail {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
