@@ -301,3 +301,27 @@ it('un expireActive pendiente no restaura la reserva del usuario anterior', asyn
 
   expect(demoValue.activeReservation).toBeNull();
 });
+
+it('una reserva fijada mientras carga la sesión sigue activa cuando /api/me responde', async () => {
+  let resolveMe!: (response: unknown) => void;
+  const me = new Promise((resolve) => { resolveMe = resolve; });
+  request.mockImplementation(async (input: RequestInfo | URL) => {
+    if (String(input) === '/api/me') return me;
+    throw new Error(`fetch inesperado: ${String(input)}`);
+  });
+
+  render(
+    <SessionProvider>
+      <DemoModeProvider>
+        <Capture />
+      </DemoModeProvider>
+    </SessionProvider>,
+  );
+  act(() => { demoValue.setActiveReservation(RESERVATION as never); });
+  expect(demoValue.hasSession).toBe(false);
+
+  await act(async () => { resolveMe({ ok: true, status: 200, json: async () => ({ user: USER }) }); });
+
+  expect(demoValue.hasSession).toBe(true);
+  expect(demoValue.activeReservation?.id).toBe(RESERVATION.id);
+});

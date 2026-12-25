@@ -72,7 +72,8 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   const [reservationOwner, setReservationOwner] = useState(userId);
   if (reservationOwner !== userId) {
     setReservationOwner(userId);
-    setActiveReservation(null);
+    // Pasar de null a un usuario es la carga de la sesión: solo se vacía al dejar de ser uno.
+    if (reservationOwner !== null) setActiveReservation(null);
   }
 
   // El valor guardado se lee tras montar: el primer render debe coincidir con el del servidor.
