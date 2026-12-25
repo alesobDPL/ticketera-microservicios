@@ -14,6 +14,7 @@ import { releaseSeats, SeatsRepository } from '../seats/seats.repository';
 import { handleHoldFailure, ReservationError } from './errors';
 import { decidePay } from './pay-rules';
 import { ReservationsRepository } from './reservations.repository';
+import { expireReservation } from '../sweep/expire-reservation';
 
 export function computeTotal(priceClp: number, seatCount: number): number {
   if (!Number.isInteger(seatCount) || seatCount < 1) {
@@ -243,6 +244,44 @@ export class ReservationsService {
       type: message.type,
     });
     await this.availability.invalidate([eventId]);
+  }
+
+  async expireNow(userId: string, id: string): Promise<ReservationResponse> {
+    const outcome = await this.db
+      .transaction()
+      .setIsolationLevel('read committed')
+      .execute((trx) =>
+        expireReservation(trx, { id, userId, ignoreDeadline: true }),
+      );
+
+    switch (outcome.kind) {
+      case 'not_found':
+        throw new ReservationError({ code: 'reservation_not_found' });
+      case 'not_expirable':
+        throw new ReservationError({
+          code: 'reservation_not_expirable',
+          status: outcome.status,
+        });
+      case 'skipped':
+        // Con `ignoreDeadline: true` no se usa SKIP LOCKED: en la práctica no
+        // debería llegar aquí (el bloqueo se espera, no se omite).
+        throw new ReservationError({
+          code: 'reservation_not_expirable',
+          status: 'HELD',
+        });
+      case 'already_expired':
+        return this.withSeats(await this.reservations.findById(userId, id));
+      case 'expired': {
+        this.logger.log({
+          correlationId: outcome.envelope.correlationId,
+          reservationId: id,
+          messageId: outcome.envelope.messageId,
+          type: outcome.envelope.type,
+        });
+        await this.availability.invalidate([outcome.eventId]);
+        return this.withSeats(await this.reservations.findById(userId, id));
+      }
+    }
   }
 
   private async withSeats(
