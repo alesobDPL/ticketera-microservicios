@@ -198,4 +198,148 @@ describe('createDemoTelemetry', () => {
       jest.useRealTimers();
     }
   });
+
+  async function flush(): Promise<void> {
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  function setup(options: {
+    connection: AmqpConnectionManager | null;
+    read?: () => Promise<HeartbeatReading>;
+    intervalMs?: number;
+    queue?: string;
+  }) {
+    const warn = jest.fn();
+    const telemetry = createDemoTelemetry({
+      connection: options.connection,
+      service: 'reservas',
+      instanceId: 'instancia-1',
+      logger: { warn, debug: jest.fn() },
+      heartbeat: {
+        intervalMs: options.intervalMs,
+        queue: options.queue,
+        read: options.read ?? (() => Promise.resolve(okReading)),
+      },
+    });
+    return { telemetry, warn };
+  }
+
+  it.each([
+    ['nula', false],
+    ['desconectada', true],
+  ])('con conexión %s, 1000 trace() y varios latidos registran como mucho un warn', async (_label, hasConnection) => {
+    const channel = makeChannel();
+    const connection = hasConnection ? makeConnection(channel, false) : null;
+    const { telemetry, warn } = setup({ connection, read: () => Promise.reject(new Error('sin salud')) });
+
+    for (let i = 0; i < 1000; i += 1) telemetry.trace(baseTraceInput);
+    for (let i = 0; i < 3; i += 1) {
+      telemetry.beat();
+      await flush();
+    }
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(channel.publish).not.toHaveBeenCalled();
+  });
+
+  it('tras volver a publicar con conexión, la siguiente caída avisa otra vez', async () => {
+    const channel = makeChannel();
+    const connection = makeConnection(channel, false);
+    const isConnected = connection.isConnected as jest.Mock;
+    const { telemetry, warn } = setup({ connection });
+
+    for (let i = 0; i < 3; i += 1) telemetry.trace(baseTraceInput);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    isConnected.mockReturnValue(true);
+    telemetry.trace(baseTraceInput);
+    await flush();
+
+    isConnected.mockReturnValue(false);
+    for (let i = 0; i < 3; i += 1) telemetry.trace(baseTraceInput);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('1000 publicaciones rechazadas registran como mucho un warn', async () => {
+    const channel = makeChannel();
+    (channel.publish as jest.Mock).mockRejectedValue(new Error('timeout'));
+    const { telemetry, warn } = setup({ connection: makeConnection(channel) });
+
+    for (let i = 0; i < 1000; i += 1) telemetry.trace(baseTraceInput);
+    await flush();
+    telemetry.trace(baseTraceInput);
+    await flush();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('el canal publicador fija publishTimeout de 5000 ms', () => {
+    const connection = makeConnection(makeChannel());
+    const { telemetry } = setup({ connection });
+
+    telemetry.trace(baseTraceInput);
+
+    expect(connection.createChannel).toHaveBeenCalledWith(expect.objectContaining({ publishTimeout: 5_000 }));
+  });
+
+  it('si read() no resuelve, el latido sale degraded, los siguientes continúan y stop() resuelve', async () => {
+    jest.useFakeTimers();
+    try {
+      const channel = makeChannel();
+      const read = jest.fn(() => new Promise<HeartbeatReading>(() => {}));
+      const { telemetry } = setup({ connection: makeConnection(channel), read, intervalMs: 1_000 });
+
+      telemetry.start();
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect(channel.publish).toHaveBeenCalledTimes(1);
+      const [, , content] = (channel.publish as jest.Mock).mock.calls[0];
+      expect(JSON.parse((content as Buffer).toString()).health).toBe('degraded');
+
+      await jest.advanceTimersByTimeAsync(3_000);
+      expect((channel.publish as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(read.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+      let stopped = false;
+      void telemetry.stop().then(() => { stopped = true; });
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect(stopped).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('después de stop(), trace() y beat() no hacen nada ni abren canales', async () => {
+    const channel = makeChannel();
+    const connection = makeConnection(channel);
+    const read = jest.fn(() => Promise.resolve(okReading));
+    const { telemetry } = setup({ connection, read, queue: 'cola' });
+
+    await telemetry.stop();
+    telemetry.trace(baseTraceInput);
+    telemetry.beat();
+    telemetry.start();
+    await flush();
+    await telemetry.stop();
+
+    expect(connection.createChannel).not.toHaveBeenCalled();
+    expect(channel.publish).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('un latido en curso al llamar a stop() no publica ni abre canales', async () => {
+    const channel = makeChannel();
+    const connection = makeConnection(channel);
+    let resolveRead: (reading: HeartbeatReading) => void = () => {};
+    const read = () => new Promise<HeartbeatReading>((resolve) => { resolveRead = resolve; });
+    const { telemetry } = setup({ connection, read, queue: 'cola' });
+
+    telemetry.beat();
+    const stopping = telemetry.stop();
+    resolveRead(okReading);
+    await stopping;
+
+    expect(connection.createChannel).not.toHaveBeenCalled();
+    expect(channel.publish).not.toHaveBeenCalled();
+  });
 });

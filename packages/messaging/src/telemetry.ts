@@ -5,6 +5,7 @@ import type { Logger } from 'pino';
 
 export const DEMO_TRACES_EXCHANGE = 'demo.traces';
 const MAX_DETAIL_LENGTH = 500;
+const PUBLISH_TIMEOUT_MS = 5_000;
 
 export type TraceInput = Omit<Trace, 'kind' | 'service' | 'occurredAt'>;
 export type HeartbeatReading = Pick<Heartbeat, 'health' | 'breaker'>;
@@ -46,20 +47,39 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
   let timer: ReturnType<typeof setInterval> | undefined;
   let beating: Promise<void> | undefined;
   let stopped = false;
+  let outageWarned = false;
+
+  function isConnected(): boolean {
+    return options.connection?.isConnected() ?? false;
+  }
+
+  // Un solo aviso por caída; se rearma cuando una publicación vuelve a salir.
+  function warnOutage(context: object, message: string): void {
+    if (outageWarned) return;
+    outageWarned = true;
+    logger.warn(context, message);
+  }
+
+  function warnDisconnected(routingKey: string): void {
+    warnOutage({ routingKey }, 'Se descartó telemetría demo porque RabbitMQ no está conectado');
+  }
 
   function getPublisher(): ChannelWrapper {
     if (!publisher) {
-      publisher = options.connection!.createChannel({ confirm: false, setup: assertDemoTracesExchange });
-      publisher.on('error', (err) => logger.warn({ err }, 'Falló el canal de telemetría demo'));
+      publisher = options.connection!.createChannel({
+        confirm: false,
+        publishTimeout: PUBLISH_TIMEOUT_MS,
+        setup: assertDemoTracesExchange,
+      });
+      publisher.on('error', (err) => warnOutage({ err }, 'Falló el canal de telemetría demo'));
     }
     return publisher;
   }
 
   function publish(routingKey: string, body: unknown): void {
     try {
-      const { connection } = options;
-      if (!connection || !connection.isConnected()) {
-        logger.warn({ routingKey }, 'Se descartó telemetría demo porque RabbitMQ no está conectado');
+      if (!isConnected()) {
+        warnDisconnected(routingKey);
         return;
       }
       getPublisher()
@@ -67,9 +87,12 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
           contentType: 'application/json',
           persistent: false,
         })
-        .catch((err: unknown) => logger.warn({ err, routingKey }, 'Falló la publicación de telemetría demo'));
+        .then(
+          () => { outageWarned = false; },
+          (err: unknown) => warnOutage({ err, routingKey }, 'Falló la publicación de telemetría demo'),
+        );
     } catch (err) {
-      logger.warn({ err, routingKey }, 'Falló la publicación de telemetría demo');
+      warnOutage({ err, routingKey }, 'Falló la publicación de telemetría demo');
     }
   }
 
@@ -144,15 +167,38 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
     });
   }
 
+  async function readHealth(): Promise<HeartbeatReading> {
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        heartbeat.read(),
+        new Promise<never>((_resolve, reject) => {
+          deadline = setTimeout(() => reject(new Error('La lectura de salud superó su plazo')), intervalMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
   async function beatNow(): Promise<void> {
+    const routingKey = `heartbeat.${service}`;
+    if (!isConnected()) {
+      warnDisconnected(routingKey);
+      return;
+    }
     let reading: HeartbeatReading;
     try {
-      reading = await heartbeat.read();
+      reading = await readHealth();
     } catch (err) {
-      logger.warn({ err }, 'Falló la lectura de salud para el latido de telemetría demo');
+      const message = 'Falló la lectura de salud para el latido de telemetría demo';
+      if (isConnected()) logger.warn({ err }, message);
+      else warnOutage({ err }, message);
       reading = { health: 'degraded', breaker: null };
     }
+    if (stopped) return;
     const queueDepth = await readQueueDepth();
+    if (stopped) return;
     const candidate: Heartbeat = {
       kind: 'heartbeat',
       service,
@@ -167,7 +213,7 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
       logger.debug({ error: parsed.error }, 'Latido de telemetría demo inválido, se descartó');
       return;
     }
-    publish(`heartbeat.${service}`, parsed.data);
+    publish(routingKey, parsed.data);
   }
 
   function triggerBeat(): void {
@@ -179,12 +225,13 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
 
   return {
     start() {
-      if (timer) return;
+      if (stopped || timer) return;
       triggerBeat();
       timer = setInterval(triggerBeat, intervalMs);
     },
 
     trace(input) {
+      if (stopped) return;
       try {
         const detail = input.detail.length > MAX_DETAIL_LENGTH
           ? input.detail.slice(0, MAX_DETAIL_LENGTH)
@@ -246,6 +293,16 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
 
 export function createTraceConsumer(options: TraceConsumerOptions): { close(): Promise<void> } {
   const { connection, logger, onMessage } = options;
+
+  // Una excepción que llegue a amqplib cierra la conexión entera.
+  function deliver(message: Trace | Heartbeat): void {
+    try {
+      onMessage(message);
+    } catch (err) {
+      logger.warn({ err }, 'Falló el manejador de un mensaje de telemetría demo');
+    }
+  }
+
   const channel = connection.createChannel({
     async setup(ch: Channel) {
       await ch.assertExchange(DEMO_TRACES_EXCHANGE, 'topic', { durable: false });
@@ -262,12 +319,12 @@ export function createTraceConsumer(options: TraceConsumerOptions): { close(): P
         }
         const trace = TraceSchema.safeParse(body);
         if (trace.success) {
-          onMessage(trace.data);
+          deliver(trace.data);
           return;
         }
         const heartbeatParsed = HeartbeatSchema.safeParse(body);
         if (heartbeatParsed.success) {
-          onMessage(heartbeatParsed.data);
+          deliver(heartbeatParsed.data);
           return;
         }
         logger.debug({ body }, 'Mensaje de telemetría demo no reconocido, se descartó');

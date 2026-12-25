@@ -150,6 +150,45 @@ describe('Telemetría demo', () => {
     expect(consumer.received).toHaveLength(1);
   });
 
+  it('si onMessage lanza con un mensaje, el siguiente llega igual y la conexión no se cae', async () => {
+    const dedicated = createAmqpConnection({ url, logger });
+    await dedicated.connect({ timeout: 5_000 });
+    const onDisconnect = jest.fn();
+    dedicated.on('disconnect', onDisconnect);
+    const warn = jest.fn();
+    const received: (Trace | Heartbeat)[] = [];
+    let calls = 0;
+    const consumer = createTraceConsumer({
+      connection: dedicated,
+      logger: { warn, debug: jest.fn() },
+      onMessage: (message) => {
+        calls += 1;
+        if (calls === 1) throw new Error('fallo del manejador');
+        received.push(message);
+      },
+    });
+    try {
+      await delay(300);
+      const telemetry = makeTelemetry();
+      const base = { userId: randomUUID(), step: 'reservas' as const, status: 'ok' as const };
+
+      telemetry.trace({ ...base, correlationId: randomUUID(), detail: 'primero' });
+      await eventually(() => calls === 1, 'la entrega del primer mensaje');
+      await delay(500);
+      expect(onDisconnect).not.toHaveBeenCalled();
+
+      const secondId = randomUUID();
+      telemetry.trace({ ...base, correlationId: secondId, detail: 'segundo' });
+      await eventually(() => received.length === 1, 'la entrega del segundo mensaje');
+      expect(received[0]).toEqual(expect.objectContaining({ correlationId: secondId }));
+      expect(onDisconnect).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      await consumer.close();
+      await dedicated.close();
+    }
+  });
+
   it('queueDepth es null si la cola no existe y pasa a 3 tras crear una cola con 3 mensajes', async () => {
     const queueName = `demo.sonda.${randomUUID()}`;
     const consumer = makeConsumer();
