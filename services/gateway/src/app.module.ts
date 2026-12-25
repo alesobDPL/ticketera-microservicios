@@ -20,6 +20,8 @@ import { EventsController } from './catalog/events.controller';
 import { GATEWAY_CONFIG, type GatewayConfig } from './config';
 import { GatewayDatabase } from './db/database';
 import { DemoFaultReader } from './demo/demo-fault.reader';
+import { DemoTracesRuntime } from './demo/demo-traces.runtime';
+import { DemoController } from './demo/demo.controller';
 import { HealthController } from './health/health.controller';
 import { PostgresIndicator } from './health/postgres.indicator';
 import { RedisIndicator } from './health/redis.indicator';
@@ -38,6 +40,7 @@ import { TicketsController } from './tickets/tickets.controller';
     MeController,
     ReservationsController,
     TicketsController,
+    DemoController,
   ],
   providers: [
     EventosClient,
@@ -50,6 +53,7 @@ import { TicketsController } from './tickets/tickets.controller';
     RequireSessionGuard,
     RateLimiter,
     DemoFaultReader,
+    DemoTracesRuntime,
     { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
 })
@@ -79,6 +83,7 @@ export class AppModule implements NestModule {
               /^\/reservations\/[^/]+$/,
               /^\/reservations\/[^/]+\/email$/,
               /^\/tickets$/,
+              /^\/demo\/stream$/,
             ],
           }),
         ),

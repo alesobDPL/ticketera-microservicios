@@ -21,6 +21,7 @@ const limitFields = {
   login: 'RATE_LIMIT_LOGIN',
   write: 'RATE_LIMIT_WRITE',
   read: 'RATE_LIMIT_READ',
+  demo: 'RATE_LIMIT_DEMO',
 } as const;
 
 @Injectable()
