@@ -137,7 +137,7 @@ export class ChargesRepository {
   async finish(
     trx: Transaction<Database>,
     result: ChargeResult,
-  ): Promise<ChargeResult> {
+  ): Promise<{ result: ChargeResult; closed: boolean }> {
     const charge = await trx
       .selectFrom('charges')
       .selectAll()
@@ -159,7 +159,7 @@ export class ChargesRepository {
           .where('id', '=', charge.id)
           .execute();
       }
-      return existing;
+      return { result: existing, closed: false };
     }
 
     // La solicitud de anulación prevalece sobre una aprobación tardía.
@@ -184,6 +184,6 @@ export class ChargesRepository {
       })
       .where('id', '=', result.chargeId)
       .execute();
-    return outcome;
+    return { result: outcome, closed: true };
   }
 }

@@ -3,6 +3,7 @@ import {
   type F3Message,
   type PaymentRejectionReason,
 } from '@ticketera/contracts';
+import type { DemoTelemetry } from '@ticketera/messaging';
 import type { Logger } from 'pino';
 import { CircuitBreaker } from './circuit-breaker';
 import { finalResult, type Charge, type ChargesRepository } from './charges.repository';
@@ -11,7 +12,7 @@ import type { PasarelaClient } from './pasarela.client';
 import { CHARGE_MAX_ATTEMPTS, retryDelayMs } from './retry-policy';
 
 export type ExecuteResult =
-  | { kind: 'final'; result: DefinitiveResult }
+  | { kind: 'final'; result: DefinitiveResult; attempt?: number }
   | { kind: 'retry'; lastError: string };
 
 type Sleep = (ms: number) => Promise<void>;
@@ -29,6 +30,7 @@ export class ChargeExecutor {
     private readonly logger: Pick<Logger, 'info' | 'warn'>,
     private readonly retryBaseMs: number,
     private readonly sleep: Sleep = defaultSleep,
+    private readonly telemetry?: Pick<DemoTelemetry, 'trace'>,
   ) {}
 
   async execute(
@@ -76,6 +78,7 @@ export class ChargeExecutor {
             status: 'approved',
             providerChargeId: classification.providerChargeId,
           },
+          attempt,
         };
       }
       if (classification.kind === 'declined') {
@@ -84,8 +87,14 @@ export class ChargeExecutor {
 
       if (classification.kind === 'uncertain') uncertain = true;
 
-      if (attempt < CHARGE_MAX_ATTEMPTS) {
-        const delay = retryDelayMs((attempt - 1) as 0 | 1 | 2, this.retryBaseMs);
+      const delay =
+        attempt < CHARGE_MAX_ATTEMPTS
+          ? retryDelayMs((attempt - 1) as 0 | 1 | 2, this.retryBaseMs)
+          : undefined;
+      // La traza sale antes de esperar: la espera se ve mientras ocurre.
+      this.traceRetry(charge, attempt, classification.lastError, delay);
+
+      if (delay !== undefined) {
         this.logger.info(
           { correlationId, chargeId: charge.id, delay },
           `Reintento en ${delay} ms`,
@@ -97,6 +106,27 @@ export class ChargeExecutor {
     return uncertain
       ? this.voidAndReject(charge, 'timeout', correlationId)
       : { kind: 'final', result: rejected('gateway_error') };
+  }
+
+  private traceRetry(
+    charge: Charge,
+    attempt: number,
+    lastError: string,
+    delay: number | undefined,
+  ): void {
+    const cause = lastError === 'timeout' ? 'timeout' : 'error de la pasarela';
+    const wait =
+      delay === undefined
+        ? ''
+        : `. Reintento en ${(delay / 1000).toFixed(1).replace('.', ',')} s`;
+    this.telemetry?.trace({
+      step: 'pagos',
+      status: 'retry',
+      detail: `Intento ${attempt} de ${CHARGE_MAX_ATTEMPTS}: ${cause}${wait}`,
+      userId: charge.user_id,
+      reservationId: charge.reservation_id,
+      correlationId: charge.correlation_id,
+    });
   }
 
   async voidAndReject(

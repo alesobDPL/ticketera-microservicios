@@ -147,4 +147,61 @@ describe('Circuit breaker', () => {
     time = 16;
     expect(breaker.tryAcquire()).toBe(true);
   });
+
+  it('observedState() pasa a half_open a los 15 s sin cambiar el estado ni gastar la prueba', () => {
+    expect(breaker.observedState()).toBe('closed');
+    openCircuit();
+    time = 14_900;
+    expect(breaker.observedState()).toBe('open');
+    time = 15_000;
+    expect(breaker.observedState()).toBe('half_open');
+    expect(breaker.observedState()).toBe('half_open');
+    expect(breaker.state()).toBe('open');
+    expect(breaker.tryAcquire()).toBe(true);
+    expect(breaker.observedState()).toBe('half_open');
+    expect(breaker.state()).toBe('half_open');
+  });
+
+  it('avisa cada cambio de estado una sola vez y con el estado ya actualizado', () => {
+    const changes: string[][] = [];
+    breaker = new CircuitBreaker({
+      now: () => time,
+      logger,
+      onStateChange: (state) => changes.push([state, breaker.state()]),
+    });
+    openCircuit();
+    breaker.recordFailure();
+    expect(breaker.tryAcquire()).toBe(false);
+    time = 15_000;
+    breaker.observedState();
+    expect(breaker.tryAcquire()).toBe(true);
+    expect(breaker.tryAcquire()).toBe(false);
+    breaker.recordFailure();
+    time = 30_000;
+    expect(breaker.tryAcquire()).toBe(true);
+    breaker.recordSuccess();
+    breaker.recordSuccess();
+
+    expect(changes).toEqual([
+      ['open', 'open'],
+      ['half_open', 'half_open'],
+      ['open', 'open'],
+      ['half_open', 'half_open'],
+      ['closed', 'closed'],
+    ]);
+  });
+
+  it('si onStateChange lanza, el circuito sigue funcionando', () => {
+    const onStateChange = jest.fn(() => {
+      throw new Error('aviso roto');
+    });
+    breaker = new CircuitBreaker({ now: () => time, logger, onStateChange });
+    expect(openCircuit).not.toThrow();
+    expect(breaker.state()).toBe('open');
+    time = 15_000;
+    expect(breaker.tryAcquire()).toBe(true);
+    expect(() => breaker.recordSuccess()).not.toThrow();
+    expect(breaker.state()).toBe('closed');
+    expect(onStateChange).toHaveBeenCalledTimes(3);
+  });
 });

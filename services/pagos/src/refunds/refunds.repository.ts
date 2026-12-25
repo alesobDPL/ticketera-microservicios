@@ -85,14 +85,14 @@ export class RefundsRepository {
     trx: Transaction<Database>,
     refundId: string,
     providerRefundId: string | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const refund = await trx
       .selectFrom('refunds')
       .selectAll()
       .where('id', '=', refundId)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    if (refund.status === 'DONE') return;
+    if (refund.status === 'DONE') return false;
 
     await trx
       .updateTable('refunds')
@@ -103,5 +103,6 @@ export class RefundsRepository {
       })
       .where('id', '=', refundId)
       .execute();
+    return true;
   }
 }

@@ -342,4 +342,73 @@ describe('createDemoTelemetry', () => {
     expect(connection.createChannel).not.toHaveBeenCalled();
     expect(channel.publish).not.toHaveBeenCalled();
   });
+
+  it('un beat() pedido con otro latido en curso produce exactamente un latido más, con una lectura nueva', async () => {
+    const channel = makeChannel();
+    let resolveFirst: (reading: HeartbeatReading) => void = () => {};
+    const read = jest.fn<Promise<HeartbeatReading>, []>()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValue({ health: 'up', breaker: 'open' });
+    const { telemetry } = setup({ connection: makeConnection(channel), read });
+
+    telemetry.beat();
+    telemetry.beat();
+    telemetry.beat();
+    telemetry.beat();
+    expect(read).toHaveBeenCalledTimes(1);
+
+    resolveFirst({ health: 'up', breaker: 'closed' });
+    await flush();
+    await flush();
+
+    const breakers = (channel.publish as jest.Mock).mock.calls
+      .map(([, , content]) => JSON.parse((content as Buffer).toString()).breaker);
+    expect(breakers).toEqual(['closed', 'open']);
+    expect(read).toHaveBeenCalledTimes(2);
+    await telemetry.stop();
+  });
+
+  it('los intervalos cumplidos durante un latido lento no dejan otro pendiente', async () => {
+    jest.useFakeTimers();
+    try {
+      const channel = makeChannel();
+      // La sonda de la cola no responde: cada latido dura 1500 ms, más que varios intervalos.
+      (channel.checkQueue as jest.Mock).mockReturnValue(new Promise(() => {}));
+      const read = jest.fn(() => Promise.resolve(okReading));
+      const { telemetry } = setup({
+        connection: makeConnection(channel), read, intervalMs: 400, queue: 'cola',
+      });
+
+      telemetry.start();
+      await jest.advanceTimersByTimeAsync(1_550);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(channel.publish).toHaveBeenCalledTimes(1);
+
+      await jest.advanceTimersByTimeAsync(100);
+      expect(read).toHaveBeenCalledTimes(2);
+
+      const stopping = telemetry.stop();
+      await jest.advanceTimersByTimeAsync(2_000);
+      await stopping;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stop() descarta el latido pendiente: no publica ni vuelve a leer', async () => {
+    const channel = makeChannel();
+    let resolveRead: (reading: HeartbeatReading) => void = () => {};
+    const read = jest.fn(() => new Promise<HeartbeatReading>((resolve) => { resolveRead = resolve; }));
+    const { telemetry } = setup({ connection: makeConnection(channel), read });
+
+    telemetry.beat();
+    telemetry.beat();
+    const stopping = telemetry.stop();
+    resolveRead(okReading);
+    await stopping;
+    await flush();
+
+    expect(channel.publish).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
 });

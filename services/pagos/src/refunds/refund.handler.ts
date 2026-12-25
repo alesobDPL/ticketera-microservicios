@@ -4,7 +4,12 @@ import {
   PaymentsRefundSchema,
   type F3Message,
 } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import {
+  buildEnvelope,
+  writeOutbox,
+  type AfterCommit,
+  type DemoTelemetry,
+} from '@ticketera/messaging';
 import type { Transaction } from 'kysely';
 import type { Logger } from 'pino';
 import { classifyAuxResponse } from '../charges/classify';
@@ -34,6 +39,7 @@ export class RefundHandler {
     private readonly retryBaseMs: number,
     private readonly sleep: Sleep = defaultSleep,
     private readonly db?: PagosDatabase,
+    private readonly telemetry?: Pick<DemoTelemetry, 'trace'>,
   ) {}
 
   async begin(
@@ -73,6 +79,17 @@ export class RefundHandler {
           providerRefundId: refund.provider_refund_id,
         },
       };
+    }
+
+    if (refund.attempts === 0) {
+      this.telemetry?.trace({
+        step: 'pagos',
+        status: 'retry',
+        detail: 'Reembolso solicitado',
+        userId: charge.user_id,
+        reservationId: charge.reservation_id,
+        correlationId: charge.correlation_id,
+      });
     }
 
     for (let attempt = 1; attempt <= CHARGE_MAX_ATTEMPTS; attempt += 1) {
@@ -128,11 +145,15 @@ export class RefundHandler {
     trx: Transaction<Database>,
     envelope: F3Message,
     result: RefundResult,
-  ): Promise<void> {
+  ): Promise<AfterCommit | void> {
     if (result.kind === 'skipped') return;
 
     const command = PaymentsRefundSchema.parse(envelope);
-    await this.refunds.finish(trx, result.refundId, result.providerRefundId);
+    const done = await this.refunds.finish(
+      trx,
+      result.refundId,
+      result.providerRefundId,
+    );
     await writeOutbox(
       trx,
       buildEnvelope({
@@ -145,6 +166,8 @@ export class RefundHandler {
         },
       }),
     );
+    if (!done) return;
+    return () => this.traceRefunded(command.payload.reservationId);
   }
 
   async resumeStale(
@@ -202,8 +225,12 @@ export class RefundHandler {
         'RefundHandler no tiene una base de datos configurada para resumeStale',
       );
     }
-    await this.db.transaction().execute(async (trx) => {
-      await this.refunds.finish(trx, refund.id, providerRefundId);
+    const done = await this.db.transaction().execute(async (trx) => {
+      const finished = await this.refunds.finish(
+        trx,
+        refund.id,
+        providerRefundId,
+      );
       await writeOutbox(
         trx,
         buildEnvelope({
@@ -216,6 +243,30 @@ export class RefundHandler {
           },
         }),
       );
+      return finished;
     });
+    if (done) await this.traceRefunded(refund.reservationId);
+  }
+
+  /** Se llama después del commit: un fallo aquí no cambia el reembolso. */
+  private async traceRefunded(reservationId: string): Promise<void> {
+    if (!this.telemetry) return;
+    try {
+      const charge = await this.charges.findByReservation(reservationId);
+      if (!charge) return;
+      this.telemetry.trace({
+        step: 'pagos',
+        status: 'ok',
+        detail: 'Cobro reembolsado',
+        userId: charge.user_id,
+        reservationId: charge.reservation_id,
+        correlationId: charge.correlation_id,
+      });
+    } catch (err) {
+      this.logger.warn(
+        { err, reservationId },
+        'No se pudo publicar la traza del reembolso',
+      );
+    }
   }
 }
