@@ -28,7 +28,8 @@ services:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # Sin la cookie, rabbitmq-diagnostics (root) la crea y el servidor ya no puede leerla (eacces).
+      test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q ping"]
       interval: 5s
       timeout: 3s
       retries: 20
