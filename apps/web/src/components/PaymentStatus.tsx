@@ -12,6 +12,7 @@ type Status =
   | 'expired'
   | 'expired_refunding'
   | 'expired_refunded'
+  | 'demo_expired'
   | 'inactive'
   | 'missing';
 
@@ -19,6 +20,7 @@ function paymentStatus(reservation: Reservation | null): Status {
   if (!reservation) return 'missing';
   if (reservation.status === 'PAYMENT_PENDING') return 'processing';
   if (reservation.status === 'CONFIRMED') return 'approved';
+  if (reservation.status === 'DEMO_EXPIRED') return 'demo_expired';
   if (reservation.status === 'CANCELLED' && reservation.statusReason === 'payment_rejected') return 'rejected';
   if (reservation.status === 'EXPIRED' && reservation.statusReason === 'payment_expired') {
     if (reservation.refundStatus === 'requested') return 'expired_refunding';
@@ -35,11 +37,14 @@ const titles: Record<Status, string> = {
   expired: 'Se acabó el plazo de pago',
   expired_refunding: 'Se acabó el plazo de pago',
   expired_refunded: 'Venció; el cobro fue reembolsado',
+  demo_expired: 'Demo vencida',
   inactive: 'Esta reserva ya no está activa',
   missing: 'No encontramos esta compra',
 };
 
-const clockStatuses = ['processing', 'expired', 'expired_refunding', 'expired_refunded', 'inactive'] as const;
+const clockStatuses = [
+  'processing', 'expired', 'expired_refunding', 'expired_refunded', 'demo_expired', 'inactive',
+] as const;
 
 function StatusIcon({ status }: { status: Exclude<Status, 'missing'> }) {
   return (
@@ -63,7 +68,14 @@ function StatusIcon({ status }: { status: Exclude<Status, 'missing'> }) {
   );
 }
 
-export function PaymentStatus({ reservation, delayed }: { reservation: Reservation | null; delayed: boolean }) {
+export function PaymentStatus({
+  reservation, delayed, step,
+}: {
+  reservation: Reservation | null;
+  delayed: boolean;
+  /** Último paso informado por el modo demo; solo se muestra en "Procesando". */
+  step?: string | null;
+}) {
   const status = paymentStatus(reservation);
   const region = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -89,6 +101,7 @@ export function PaymentStatus({ reservation, delayed }: { reservation: Reservati
         {status === 'processing' && (
           <>
             <p>Esto suele tardar unos segundos. No cierres ni pagues de nuevo.</p>
+            {step && <p className={styles.step}>Paso actual: {step}</p>}
             {delayed && <p className={styles.delayed}>Está tardando más de lo normal. Seguimos intentando.</p>}
           </>
         )}
@@ -102,6 +115,7 @@ export function PaymentStatus({ reservation, delayed }: { reservation: Reservati
         {status === 'expired' && <p>Liberamos tus asientos.</p>}
         {status === 'expired_refunding' && <p>El pago llegó tarde. Liberamos tus asientos y estamos devolviendo el cobro.</p>}
         {status === 'expired_refunded' && <p>El pago llegó después del plazo. Liberamos tus asientos y devolvimos el cobro.</p>}
+        {status === 'demo_expired' && <p>Las compras de invitados duran 30 minutos. Liberamos tus asientos.</p>}
       </div>
       {status !== 'processing' && (
         <Link className={styles.action} href={backToEvents ? '/' : `/events/${reservation?.eventId}`}>

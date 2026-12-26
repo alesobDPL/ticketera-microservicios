@@ -1,6 +1,7 @@
 import { IDEMPOTENCY_KEY_HEADER, type Me, type Reservation, type SeatMapResponse } from '@ticketera/contracts';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { seedEvents } from '../lib/events.fixture';
+import { DemoModeProvider, useDemoMode } from './DemoModeProvider';
 import { EventDetail } from './EventDetail';
 import { SessionProvider } from './SessionProvider';
 
@@ -336,4 +337,97 @@ it.each([false, true])('muestra el pago en curso con el plano bloqueado (por son
   expect(seat('F1')).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(seat('F1'));
   expect(seat('F1')).toHaveAttribute('aria-pressed', 'false');
+});
+
+class FakeEventSource {
+  static last: FakeEventSource;
+  onopen: (() => void) | null = null;
+  onmessage: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor() { FakeEventSource.last = this; }
+  close() {}
+}
+
+function DemoProbe() {
+  const { activeReservation, connection } = useDemoMode();
+  return (
+    <>
+      <output data-testid="active-reservation">
+        {activeReservation ? `${activeReservation.id} ${activeReservation.status}` : 'ninguna'}
+      </output>
+      <output data-testid="connection">{connection}</output>
+    </>
+  );
+}
+
+async function setupDemo(routes: Partial<typeof defaultRoutes> = {}) {
+  const current = { ...defaultRoutes, ...routes };
+  (globalThis as unknown as { EventSource: unknown }).EventSource = FakeEventSource;
+  request.mockImplementation(async (url: string) => {
+    switch (url) {
+      case '/api/me': return response(200, { user });
+      case eventUrl: return current.event();
+      case `${eventUrl}/seats`: return current.seats();
+      case activeUrl: return current.active();
+      case '/api/reservations': return current.create();
+      case `/api/reservations/${reservation.id}`: return current.release();
+      default: throw new Error(`Ruta inesperada ${url}`);
+    }
+  });
+  const tree = (page: boolean) => (
+    <SessionProvider>
+      <DemoModeProvider>
+        <DemoProbe />
+        {page && <EventDetail eventId={event.id} />}
+      </DemoModeProvider>
+    </SessionProvider>
+  );
+  const view = render(tree(true));
+  await ready();
+  return { routes: current, leave: () => view.rerender(tree(false)) };
+}
+
+function activeReservation() {
+  return screen.getByTestId('active-reservation');
+}
+
+afterEach(() => window.localStorage.clear());
+
+it('registra como activa la reserva recién retenida y la limpia al soltarla', async () => {
+  const { routes } = await setupDemo();
+  expect(activeReservation()).toHaveTextContent('ninguna');
+  fireEvent.click(seat('F7'));
+  await press('Retener asientos');
+  expect(activeReservation()).toHaveTextContent(`${reservation.id} HELD`);
+
+  routes.active = () => response(404);
+  await press('Soltar asientos');
+  expect(activeReservation()).toHaveTextContent('ninguna');
+});
+
+it.each(['HELD', 'PAYMENT_PENDING'] as const)('registra la reserva %s retomada y la limpia al desmontar', async (status) => {
+  const { leave } = await setupDemo({ active: () => response(200, { reservation: { ...reservation, status } }) });
+  expect(activeReservation()).toHaveTextContent(`${reservation.id} ${status}`);
+  leave();
+  expect(activeReservation()).toHaveTextContent('ninguna');
+});
+
+it('limpia la reserva activa cuando vence y el sondeo lo refleja en el plano en 2 s', async () => {
+  const { routes } = await setupDemo({ active: activeHold });
+  expect(activeReservation()).toHaveTextContent(reservation.id);
+  routes.active = () => response(404);
+  await act(() => jest.advanceTimersByTimeAsync(2_000));
+
+  expect(screen.getByText('Tu reserva venció')).toBeVisible();
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, disponible');
+  expect(activeReservation()).toHaveTextContent('ninguna');
+});
+
+it('con la consola desconectada, "Pagar (simulado)" sigue habilitado', async () => {
+  window.localStorage.setItem('ticketera.demo', 'true');
+  await setupDemo({ active: activeHold });
+  await act(async () => { FakeEventSource.last.onerror?.(); });
+
+  expect(screen.getByTestId('connection')).toHaveTextContent('disconnected');
+  expect(screen.getByRole('button', { name: payName })).toBeEnabled();
 });

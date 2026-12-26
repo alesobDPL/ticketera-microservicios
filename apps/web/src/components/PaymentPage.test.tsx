@@ -2,7 +2,9 @@ import type { Reservation } from '@ticketera/contracts';
 import { act, render, screen } from '@testing-library/react';
 import { seedEvents } from '../lib/events.fixture';
 import { formatClp, formatEventDate } from '../lib/format';
+import { DemoModeProvider, useDemoMode } from './DemoModeProvider';
 import { PaymentPage } from './PaymentPage';
+import { SessionProvider } from './SessionProvider';
 
 const event = seedEvents[0];
 const reservation: Reservation = {
@@ -101,7 +103,7 @@ it.each([
   ['CANCELLED', 'payment_rejected', 'El pago fue rechazado'],
   ['CANCELLED', 'released', 'Esta reserva ya no está activa'],
   ['EXPIRED', 'hold_expired', 'Esta reserva ya no está activa'],
-  ['DEMO_EXPIRED', null, 'Esta reserva ya no está activa'],
+  ['DEMO_EXPIRED', null, 'Demo vencida'],
 ] as const)('detiene el sondeo al recibir %s (%s)', async (status, statusReason, title) => {
   const { read, update } = setup();
   await ready();
@@ -224,4 +226,108 @@ it('al recargar consulta la reserva actual y retoma el sondeo', async () => {
   await advance(1000);
   expect(screen.getByRole('heading', { name: 'Pago aprobado' })).toHaveFocus();
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+class FakeEventSource {
+  static last: FakeEventSource;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor() { FakeEventSource.last = this; }
+  close() {}
+}
+
+function ReservationProbe() {
+  const { activeReservation } = useDemoMode();
+  return (
+    <output data-testid="active-reservation">
+      {activeReservation ? `${activeReservation.id} ${activeReservation.status}` : 'ninguna'}
+    </output>
+  );
+}
+
+async function setupDemo(demoActive: boolean, initial: Reservation = reservation) {
+  window.localStorage.setItem('ticketera.demo', String(demoActive));
+  (globalThis as unknown as { EventSource: unknown }).EventSource = FakeEventSource;
+  let current = initial;
+  request.mockImplementation(async (url: string) => {
+    if (url === '/api/me') return response(200, { user: { id: event.id, name: 'Puma Turquesa', type: 'guest' } });
+    if (url === reservationUrl) return response(200, { reservation: current });
+    if (url === eventUrl) return response(200, { event });
+    if (url === ticketsUrl) return response(200, { tickets: [] });
+    if (url === emailUrl) return response(404);
+    throw new Error(`Ruta inesperada ${url}`);
+  });
+  const tree = (page: boolean) => (
+    <SessionProvider>
+      <DemoModeProvider>
+        <ReservationProbe />
+        {page && <PaymentPage reservationId={reservation.id} />}
+      </DemoModeProvider>
+    </SessionProvider>
+  );
+  const view = render(tree(true));
+  await ready();
+  return {
+    update: (value: Reservation) => { current = value; },
+    leave: () => view.rerender(tree(false)),
+  };
+}
+
+function activeReservation() {
+  return screen.getByTestId('active-reservation');
+}
+
+function paymentTrace(detail: string, reservationId = reservation.id) {
+  return {
+    type: 'trace',
+    trace: {
+      id: crypto.randomUUID(), kind: 'trace', correlationId: reservation.id, userId: event.id,
+      service: 'pagos', step: 'pagos', status: 'started', detail, occurredAt: '2027-01-01T00:00:00Z', reservationId,
+    },
+  };
+}
+
+async function emit(payload: unknown) {
+  await act(async () => { FakeEventSource.last.onmessage?.({ data: JSON.stringify(payload) }); });
+}
+
+afterEach(() => window.localStorage.clear());
+
+it.each(['HELD', 'PAYMENT_PENDING'] as const)('registra la reserva %s como activa y la limpia al desmontar', async (status) => {
+  const { leave } = await setupDemo(false, { ...reservation, status });
+  expect(activeReservation()).toHaveTextContent(`${reservation.id} ${status}`);
+  leave();
+  expect(activeReservation()).toHaveTextContent('ninguna');
+});
+
+it.each([
+  ['CONFIRMED', 'confirmed'],
+  ['EXPIRED', 'payment_expired'],
+  ['CANCELLED', 'payment_rejected'],
+] as const)('limpia la reserva activa al terminar en %s', async (status, statusReason) => {
+  const { update } = await setupDemo(false);
+  expect(activeReservation()).toHaveTextContent(reservation.id);
+  update({ ...reservation, status, statusReason });
+  await advance(1000);
+  expect(activeReservation()).toHaveTextContent('ninguna');
+});
+
+it('con el modo demo activo muestra el paso actual de la última traza de pagos de su reserva', async () => {
+  const { update } = await setupDemo(true);
+  expect(screen.queryByText(/Paso actual/)).not.toBeInTheDocument();
+  await emit(paymentTrace('Cobrando en la pasarela'));
+  expect(screen.getByText('Paso actual: Cobrando en la pasarela')).toBeVisible();
+  await emit(paymentTrace('Otra compra', '00000000-0000-4000-8000-000000000009'));
+  expect(screen.getByText('Paso actual: Cobrando en la pasarela')).toBeVisible();
+
+  update({ ...reservation, status: 'EXPIRED', statusReason: 'payment_expired' });
+  await advance(1000);
+  expect(screen.queryByText(/Paso actual/)).not.toBeInTheDocument();
+});
+
+it('con el modo demo apagado no muestra el paso actual', async () => {
+  await setupDemo(false);
+  expect(screen.getByRole('heading', { name: 'Procesando pago' })).toBeVisible();
+  expect(screen.queryByText(/Paso actual/)).not.toBeInTheDocument();
 });
