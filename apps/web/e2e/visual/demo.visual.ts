@@ -274,9 +274,10 @@ async function expectConsole(page: Page, { name, events }: Scenario) {
   const traceCount = events.filter(({ type }) => type === 'trace').length;
   await expect(log.getByRole('listitem')).toHaveCount(traceCount);
   if (traceCount) {
+    // Sin tolerancia: con el anclaje de scroll, el navegador quitaba a veces 1 px al final y la captura variaba.
     await expect.poll(() => log.evaluate((element) => (
       element.scrollHeight - element.clientHeight - element.scrollTop
-    ))).toBeLessThanOrEqual(1);
+    ))).toBe(0);
   }
 
   if (name === 'consola-vacia') {
@@ -389,6 +390,69 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 768
       // Ni el panel ni la consola tapan el botón de pago al desplazar la página.
       await page.getByRole('button', { name: /^Pagar \(simulado\)/ }).click({ trial: true });
     });
+  });
+}
+
+/** La columna de la consola, dentro de la ventana, y la línea divisoria hasta su borde inferior. */
+async function expectColumnInWindow(page: Page) {
+  const column = await page.getByRole('region', { name: 'Consola demo' }).evaluate((region) => {
+    const { top, bottom, left } = region.closest('dialog')!.parentElement!.getBoundingClientRect();
+    return { top, bottom, left };
+  });
+  const { height } = page.viewportSize()!;
+  expect(column.top).toBeGreaterThanOrEqual(0);
+  expect(column.bottom).toBeLessThanOrEqual(height);
+
+  // La línea se comprueba por su color (--border) en la última fila de píxeles de la ventana.
+  const png = await page.screenshot({ clip: { x: column.left, y: height - 1, width: 1, height: 1 } });
+  const color = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }, png.toString('base64'));
+  expect(color).toEqual([0x33, 0x41, 0x55]);
+}
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+  test.describe(`columna ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, reducedMotion: 'reduce' });
+
+    for (const [content, events] of [
+      ['larga', scenarios.find(({ name }) => name === 'consola-saga-ok')!.events],
+      ['corta', null],
+    ] as const) {
+      test(`consola ${content} dentro de la ventana`, async ({ page, openStream }) => {
+        await prepare(page, confirmed, tickets);
+        await openStream(events);
+        await enableDemoMode(page);
+        await page.goto(paymentPath);
+        const demo = page.getByRole('region', { name: 'Consola demo' });
+        const hint = demo.getByText('Retén asientos para poder vencerlos');
+        if (events) await expect(demo.getByRole('list', { name: 'Saga' }).locator('[data-status="ok"]')).toHaveCount(4);
+        else await expect(demo.getByText('Consola desconectada, reintentando')).toBeVisible();
+        const scrollColumnToEnd = () => demo.evaluate((region) => {
+          const column = region.closest('dialog')!.parentElement!;
+          column.scrollTop = column.scrollHeight;
+        });
+
+        // CA91.1 y CA91.3: con la página sin desplazar.
+        await expectColumnInWindow(page);
+        await scrollColumnToEnd();
+        await expect(hint).toBeInViewport({ ratio: 1 });
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+        // CA91.2 y CA91.3: con la página desplazada (se alarga la compra para asegurar que haya desplazamiento).
+        await page.getByRole('main').evaluate((main) => { main.style.minBlockSize = '200vh'; });
+        await page.evaluate(() => window.scrollTo(0, 400));
+        expect(await page.evaluate(() => window.scrollY)).toBe(400);
+        await expectColumnInWindow(page);
+        await scrollColumnToEnd();
+        await expect(hint).toBeInViewport({ ratio: 1 });
+      });
+    }
   });
 }
 

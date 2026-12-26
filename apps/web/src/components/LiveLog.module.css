@@ -41,6 +41,14 @@
   background: var(--livelog-bg);
 }
 
+/*
+ * Siguiendo el final manda `follow()`: el anclaje de scroll del navegador le quitaba a veces 1 px.
+ * En pausa se conserva, para no perder la posición cuando salen las trazas más antiguas.
+ */
+.viewport[data-following] {
+  overflow-anchor: none;
+}
+
 .entries {
   margin: 0;
   padding: var(--space-8) var(--space-12);

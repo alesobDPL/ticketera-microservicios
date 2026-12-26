@@ -245,6 +245,16 @@ it('sigue el final si las filas se reacomodan sin mover el scroll', () => {
   expect(box.top).toBe(420);
 });
 
+// El anclaje de scroll del navegador mueve el final en 1 px; en pausa conserva la posición de lectura.
+it('solo marca el log como "siguiendo el final" mientras no está en pausa', () => {
+  const { log } = renderFollowing();
+  expect(log).toHaveAttribute('data-following');
+  fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
+  expect(log).not.toHaveAttribute('data-following');
+  fireEvent.click(screen.getByRole('button', { name: 'Reanudar' }));
+  expect(log).toHaveAttribute('data-following');
+});
+
 it('en pausa, mostrarse de nuevo no mueve el scroll', () => {
   const { log, box } = renderFollowing();
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));

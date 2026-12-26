@@ -67,23 +67,40 @@
 
 /* Desde 1280 px: dos columnas. Solo aquí la página es el contenedor `buyer`. */
 .layout[data-layout='wide'] {
+  /* Alto de `TopBar` en una fila: su relleno, la línea del logo y su borde. */
+  --top-bar-height: calc(var(--space-16) * 2 + var(--font-size-base) * 1.5 * var(--line-height) + 1px);
+  --below-top-bar: calc(100dvh - var(--top-bar-height));
+
   display: grid;
   grid-template-columns: var(--buyer-column) minmax(0, 1fr);
   align-items: start;
+  min-block-size: var(--below-top-bar);
 }
 
 .layout[data-layout='wide'] > .buyer {
+  grid-area: 1 / 1;
   container: buyer / inline-size;
 }
 
+/* La línea divisoria no depende de la consola: ocupa todo el alto de la fila, a la izquierda de ella. */
+.layout[data-layout='wide']::after {
+  content: '';
+  grid-area: 1 / 2;
+  align-self: stretch;
+  border-inline-start: 1px solid var(--border);
+}
+
+/* Pegada arriba, la columna no pasa de lo que queda de ventana bajo la barra: se desplaza por dentro. */
 .layout[data-layout='wide'] > .dock {
+  grid-area: 1 / 2;
   position: sticky;
   inset-block-start: 0;
   min-inline-size: 0;
-  max-block-size: 100dvh;
+  max-block-size: var(--below-top-bar);
   overflow-y: auto;
   padding: var(--space-24) var(--space-16);
-  border-inline-start: 1px solid var(--border);
+  /* El píxel de más deja libre la línea divisoria, que queda debajo. */
+  padding-inline-start: calc(var(--space-16) + 1px);
 }
 
 /* De 768 a 1279 px: panel inferior plegable, pegado abajo y sin tapar el final de la página. */
