@@ -64,6 +64,7 @@
 }
 
 .button:disabled {
+  border-color: var(--demo-expire-border);
   color: var(--text-muted);
   cursor: not-allowed;
 }

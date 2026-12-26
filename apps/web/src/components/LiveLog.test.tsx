@@ -32,6 +32,55 @@ function fakeScroll(element: HTMLElement) {
   return box;
 }
 
+// jsdom no tiene ResizeObserver: se sustituye para avisar a mano que cambió un tamaño.
+const observers = new Set<FakeResizeObserver>();
+
+class FakeResizeObserver {
+  private readonly targets = new Set<Element>();
+  constructor(private readonly callback: () => void) { observers.add(this); }
+  observe(target: Element) { this.targets.add(target); }
+  unobserve(target: Element) { this.targets.delete(target); }
+  disconnect() { observers.delete(this); }
+  static resize(target: Element) {
+    observers.forEach((observer) => { if (observer.targets.has(target)) observer.callback(); });
+  }
+}
+
+beforeEach(() => { Object.assign(window, { ResizeObserver: FakeResizeObserver }); });
+
+afterEach(() => {
+  observers.clear();
+  Reflect.deleteProperty(window, 'ResizeObserver');
+});
+
+/** Log con dos trazas, siguiendo el final (top 400 de 500). */
+function renderFollowing() {
+  const view = render(<LiveLog traces={[trace(1)]} />);
+  const log = screen.getByRole('log');
+  const box = fakeScroll(log);
+  view.rerender(<LiveLog traces={[trace(1), trace(2)]} />);
+  fireEvent.scroll(log);
+  return { ...view, log, box };
+}
+
+function moveTo(log: HTMLElement, box: { top: number }, top: number) {
+  box.top = top;
+  fireEvent.scroll(log);
+}
+
+const UPWARD_GESTURES: [string, (log: HTMLElement) => void][] = [
+  ['la rueda', (log) => { fireEvent.wheel(log, { deltaY: -100 }); }],
+  ['el toque', (log) => {
+    fireEvent.touchStart(log, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(log, { touches: [{ clientY: 160 }] });
+  }],
+  ['la flecha arriba', (log) => { fireEvent.keyDown(log, { key: 'ArrowUp' }); }],
+  ['RePág', (log) => { fireEvent.keyDown(log, { key: 'PageUp' }); }],
+  ['Inicio', (log) => { fireEvent.keyDown(log, { key: 'Home' }); }],
+  ['Mayús+Espacio', (log) => { fireEvent.keyDown(log, { key: ' ', shiftKey: true }); }],
+  ['el arrastre de la barra', (log) => { fireEvent.pointerDown(log, { pointerType: 'mouse' }); }],
+];
+
 it('es un log que no se anuncia solo y muestra hora, servicio, estado, correlación y detail', () => {
   render(<LiveLog traces={[trace(1, { service: 'pasarela-simulada', status: 'retry' })]} />);
   const log = screen.getByRole('log');
@@ -78,6 +127,7 @@ it('deja de seguir si el usuario sube, y "Reanudar" vuelve al final', () => {
   rerender(<LiveLog traces={[trace(1), trace(2)]} />);
   fireEvent.scroll(log);
 
+  fireEvent.wheel(log, { deltaY: -100 });
   box.top = 150;
   fireEvent.scroll(log);
   box.height = 600;
@@ -113,4 +163,92 @@ it('un desplazamiento hacia abajo o ya al final no pausa', () => {
   box.height = 600;
   fireEvent.scroll(log);
   expect(screen.getByRole('button', { name: 'Pausar' })).toBeVisible();
+});
+
+it('un movimiento sin gesto del usuario no pausa y el log vuelve al último evento', () => {
+  const { log, box } = renderFollowing();
+  moveTo(log, box, 370);
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeVisible();
+  expect(box.top).toBe(400);
+});
+
+it.each([
+  ['una rueda hacia abajo', (log: HTMLElement) => { fireEvent.wheel(log, { deltaY: 100 }); }],
+  ['un Ctrl+rueda (zoom)', (log: HTMLElement) => { fireEvent.wheel(log, { deltaY: -100, ctrlKey: true }); }],
+  ['una tecla que no sube', (log: HTMLElement) => { fireEvent.keyDown(log, { key: 'ArrowDown' }); }],
+  ['un toque sin arrastrar', (log: HTMLElement) => {
+    fireEvent.touchStart(log, { touches: [{ clientY: 100 }] });
+    fireEvent.touchEnd(log, { touches: [] });
+  }],
+  ['un clic en una fila ya soltado', (log: HTMLElement) => {
+    fireEvent.pointerDown(within(log).getAllByRole('listitem')[0]!, { pointerType: 'mouse' });
+    fireEvent.pointerUp(window, { pointerType: 'mouse' });
+  }],
+])('tras %s, un reacomodo no pausa', (_name, act) => {
+  const { log, box } = renderFollowing();
+  act(log);
+  moveTo(log, box, 370);
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeVisible();
+  expect(box.top).toBe(400);
+});
+
+it.each(UPWARD_GESTURES)('subir con %s pausa y "Reanudar" vuelve al final', (_name, gesture) => {
+  const { log, box } = renderFollowing();
+  gesture(log);
+  moveTo(log, box, 150);
+  expect(box.top).toBe(150);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reanudar' }));
+  expect(box.top).toBe(400);
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeVisible();
+});
+
+it('un clic en la pista de la barra pausa aunque el scroll llegue después de soltar', () => {
+  const { log, box } = renderFollowing();
+  fireEvent.pointerDown(log, { pointerType: 'mouse' });
+  fireEvent.pointerUp(window, { pointerType: 'mouse' });
+  moveTo(log, box, 300);
+  expect(screen.getByRole('button', { name: 'Reanudar' })).toBeVisible();
+});
+
+it('tras "Reanudar", el gesto anterior ya no cuenta', () => {
+  const { log, box } = renderFollowing();
+  fireEvent.wheel(log, { deltaY: -100 });
+  moveTo(log, box, 150);
+  fireEvent.click(screen.getByRole('button', { name: 'Reanudar' }));
+
+  moveTo(log, box, 370);
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeVisible();
+  expect(box.top).toBe(400);
+});
+
+it('al pasar de oculto a visible muestra el último evento sin que lleguen trazas', () => {
+  const traces = [trace(1), trace(2)];
+  const { rerender } = render(<LiveLog traces={[trace(1)]} />);
+  const log = screen.getByRole('log');
+  const box = fakeScroll(log);
+  box.height = 0;
+  box.client = 0;
+  rerender(<LiveLog traces={traces} />);
+
+  box.height = 2419;
+  box.client = 278;
+  FakeResizeObserver.resize(log);
+  expect(box.top).toBe(2141);
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeVisible();
+});
+
+it('sigue el final si las filas se reacomodan sin mover el scroll', () => {
+  const { log, box } = renderFollowing();
+  box.height = 520;
+  FakeResizeObserver.resize(within(log).getByRole('list'));
+  expect(box.top).toBe(420);
+});
+
+it('en pausa, mostrarse de nuevo no mueve el scroll', () => {
+  const { log, box } = renderFollowing();
+  fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
+  box.height = 700;
+  FakeResizeObserver.resize(log);
+  expect(box.top).toBe(400);
 });
