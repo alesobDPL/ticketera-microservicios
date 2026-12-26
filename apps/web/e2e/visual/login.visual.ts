@@ -11,6 +11,8 @@ let loginWithForm: string;
 let loginWithoutForm: string;
 
 test.beforeAll(async ({ request }) => {
+  // Con la máquina cargada, arrancar el segundo `next start` tarda bastante más de 15 s.
+  test.setTimeout(90_000);
   const mainPage = await request.get('/login');
   expect(mainPage.ok()).toBe(true);
   const mainLoginEnabled = (await mainPage.text()).includes('name="password"');
@@ -32,7 +34,7 @@ test.beforeAll(async ({ request }) => {
     } catch {
       return undefined;
     }
-  }, { timeout: 15_000 }).toBe(200);
+  }, { timeout: 60_000 }).toBe(200);
 
   loginWithForm = mainLoginEnabled ? '/login' : alternateLogin;
   loginWithoutForm = mainLoginEnabled ? alternateLogin : '/login';

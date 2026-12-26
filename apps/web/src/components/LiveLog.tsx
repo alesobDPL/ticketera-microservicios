@@ -93,6 +93,7 @@ export function LiveLog({ traces }: { traces: DemoTrace[] }) {
         </button>
       </div>
       <div ref={viewport} className={styles.viewport} role="log" aria-live="off" aria-label="Log en vivo"
+        data-following={paused ? undefined : true}
         tabIndex={0} onScroll={handleScroll} onKeyDown={handleKeyDown} onPointerDown={handlePointerDown}
         onWheel={(event) => { if (event.deltaY < 0 && !event.ctrlKey) expectUpwardScroll(); }}
         onTouchStart={(event) => { gesture.current.touchY = event.touches[0]?.clientY ?? 0; }}
