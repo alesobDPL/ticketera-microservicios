@@ -57,6 +57,7 @@ services:
       PORT: "4001"
       DATABASE_URL: postgres://eventos:${EVENTOS_DB_PASSWORD}@postgres:5432/eventos_db
       SEED_FILE: /app/infra/seed/catalog.json
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
       LOG_LEVEL: ${LOG_LEVEL}
     ports:
       - "127.0.0.1:4001:4001"
@@ -79,6 +80,7 @@ services:
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
       SEED_FILE: /app/infra/seed/catalog.json
+      GUEST_PURCHASE_TTL_MIN: ${GUEST_PURCHASE_TTL_MIN:-30}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "127.0.0.1:4002:4002"
@@ -101,6 +103,7 @@ services:
       dockerfile: services/pasarela-simulada/Dockerfile
     environment:
       PORT: "4010"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
       LOG_LEVEL: ${LOG_LEVEL:-info}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/live"]
@@ -164,6 +167,7 @@ services:
       PORT: "4000"
       DATABASE_URL: postgres://gateway:${GATEWAY_DB_PASSWORD}@postgres:5432/gateway_db
       REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
       EVENTOS_URL: http://eventos:4001
       EVENTOS_TIMEOUT_MS: ${EVENTOS_TIMEOUT_MS}
       RESERVAS_URL: http://reservas:4002
@@ -180,6 +184,7 @@ services:
       RATE_LIMIT_LOGIN: ${RATE_LIMIT_LOGIN:-10/300}
       RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-30/60}
       RATE_LIMIT_READ: ${RATE_LIMIT_READ:-300/60}
+      RATE_LIMIT_DEMO: ${RATE_LIMIT_DEMO:-10/60}
       LOAD_USERS_COUNT: ${LOAD_USERS_COUNT:-0}
       LOAD_USERS_PASSWORD: ${LOAD_USERS_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL}
