@@ -56,9 +56,12 @@ export function enableProcessMetrics(metrics: ServiceMetrics): void {
 
 /** El patrón de Express, nunca la URL, para acotar las etiquetas. */
 function routeLabel({ baseUrl = '', route }: RoutedRequest): string {
-  // Sin ruta, `baseUrl` puede ser la URL entera (middleware sobre todo).
+  // Sin ruta, `baseUrl` puede ser la URL entera (middleware sobre todo). Y si
+  // nada más calza, Express deja la del middleware comodín (`/{*splat}`).
   const path = route?.path;
-  return typeof path === 'string' ? baseUrl + path : 'unmatched';
+  return typeof path === 'string' && !path.includes('{*')
+    ? baseUrl + path
+    : 'unmatched';
 }
 
 async function withTimeout<T>(read: () => T | Promise<T>): Promise<T> {
