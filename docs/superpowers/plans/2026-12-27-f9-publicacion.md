@@ -203,6 +203,8 @@ En `demo.traces`, cada servicio publica solo `(trace|heartbeat)\.<su nombre>`.
 | Los 6 servicios de NestJS | 256 MB cada uno | 0,5 |
 | `redis`, `mailpit` | 64 MB cada uno | 0,25 |
 
+**Aprobado (2026-12-27), tras medir en T7.** Reemplaza la tabla: `rabbitmq` 384 MB; `postgres`, `gateway` y `web` 256 MB; los otros cinco servicios de NestJS 192 MB; `redis` y `mailpit` 64 MB; las CPU no cambian. Suman 2240 MB en marcha. Todos con `oom_score_adj: 500` y `cpu_shares: 256`, para que la demo ceda ante los otros proyectos del servidor. Como el servidor ya tiene un proxy en 80 y 443, `web` publica un puerto solo en `127.0.0.1` (`compose.host-proxy.yaml`) y `check-config` lo admite como única excepción.
+
 **Scripts** (`sh`, con Docker, Git y `openssl`; el servidor no necesita Node)
 - `create-env.sh`: crea `.env` con permisos 600 y un `openssl rand -hex 32` por secreto. Se niega si el archivo ya existe. Incluye `COMPOSE_FILE=compose.yaml:compose.prod.yaml`, `EVENTOS_TIMEOUT_MS=2000`, `LOG_LEVEL=info` y vacías las contraseñas de usuarios fijos y de carga.
 - `check-config.mjs`: recibe por la entrada estándar `docker compose config --format json` y corre en un contenedor `node:22-alpine`. Falla, nombrando el servicio y la variable pero nunca el valor, si: algún servicio publica puertos; otro que no sea `web` está en `edge`; falta un límite de memoria; un valor de la decisión 8 no es el esperado; un secreto contiene `change-me` o tiene menos de 32 caracteres.

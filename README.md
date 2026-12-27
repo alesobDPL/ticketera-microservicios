@@ -164,7 +164,7 @@ En las 9 corridas hubo **0 asientos repetidos y 0 respuestas 5xx**. Con 2 répli
 
 ## Límites conocidos
 
-- **«Hacer fallar pagos» afecta a otros compradores.** Los cobros normales y los de prueba comparten el circuit breaker de `pagos`. En la medición, con una réplica, un invitado que insistía con la falla dejó 8, 8 y 10 de 12 compras normales aprobadas. No se cobra de más ni se dañan datos. Está previsto separar el circuito antes de publicar una demo abierta.
+- **La falla de pagos se comparte entre quienes la prueban.** Los cobros con falla usan su propio circuit breaker: con un invitado insistiendo, las compras normales se aprobaron 12 de 12 ([medición](docs/mediciones/2026-12-27-circuito-por-via.md)). Pero si otra persona acaba de activar la falla, tu cobro de prueba puede ser frenado enseguida.
 - **Los pagos y los correos son simulados.**
 - **Es un solo servidor,** sin Kubernetes, escalado automático ni alta disponibilidad.
 
@@ -172,7 +172,7 @@ En las 9 corridas hubo **0 asientos repetidos y 0 respuestas 5xx**. Con 2 répli
 
 - Comandos de pruebas y comprobaciones: [AGENTS.md](AGENTS.md).
 - `apps/web` (Next.js), `services/` (un servicio por carpeta), `packages/` (contratos, mensajería y observabilidad), `infra/`, `load/k6/` y `scripts/`.
-- [Diseño](docs/superpowers/specs/2026-12-15-ticketera-mvp-design.md), [hoja de ruta](docs/hoja-de-ruta.md) y [medición](docs/mediciones/2026-12-27-se-abrio-la-venta.md).
+- [Diseño](docs/superpowers/specs/2026-12-15-ticketera-mvp-design.md), [hoja de ruta](docs/hoja-de-ruta.md) y [medición de carga](docs/mediciones/2026-12-27-se-abrio-la-venta.md) y [del circuito](docs/mediciones/2026-12-27-circuito-por-via.md).
 
 El proyecto se desarrolló con agentes de IA bajo dirección y aprobación humana.
 
