@@ -22,8 +22,8 @@ import { assertTopology, buildEnvelope } from '@ticketera/messaging';
 import { SERVICE_METRICS, type ServiceMetrics } from '@ticketera/observability';
 import { createApp as createPasarelaApp } from '../../pasarela-simulada/src/main';
 import { ChargesStore } from '../../pasarela-simulada/src/charges/charges.store';
-import { CIRCUIT_BREAKER } from '../src/app.module';
-import type { CircuitBreaker } from '../src/charges/circuit-breaker';
+import { CIRCUIT_BREAKERS } from '../src/app.module';
+import type { CircuitLane, CircuitLanes } from '../src/charges/circuit-lanes';
 import { readConfig } from '../src/config';
 import { PagosDatabase } from '../src/db/database';
 import { createApp } from '../src/main';
@@ -202,12 +202,16 @@ describe('Métricas de pagos', () => {
       outcome,
     });
 
-  async function circuit() {
+  async function circuit(lane: CircuitLane) {
     const { body } = await metrics.render();
     return Object.fromEntries(
       ['closed', 'open', 'half_open'].map((state) => [
         state,
-        sample(body, 'ticketera_circuit_state', { service: 'pagos', state }),
+        sample(body, 'ticketera_circuit_state', {
+          service: 'pagos',
+          lane,
+          state,
+        }),
       ]),
     );
   }
@@ -257,24 +261,49 @@ describe('Métricas de pagos', () => {
     expect(await messages('processed')).toBe(1);
   });
 
-  it('muestra el circuito cerrado, abierto y semiabierto sin gastar la prueba', async () => {
+  it('muestra cada vía cerrada, abierta y semiabierta sin gastar la prueba', async () => {
     await start({ CIRCUIT_OPEN_MS: '5000' });
-    const breaker = app!.get<CircuitBreaker>(CIRCUIT_BREAKER);
+    const { demo } = app!.get<CircuitLanes>(CIRCUIT_BREAKERS);
     const requests = jest.spyOn(pasarela!.get(ChargesStore), 'registerRequest');
-    expect(await circuit()).toEqual({ closed: 1, open: 0, half_open: 0 });
+    const closed = { closed: 1, open: 0, half_open: 0 };
+    expect(await circuit('normal')).toEqual(closed);
+    expect(await circuit('demo')).toEqual(closed);
+    const { body } = await metrics.render();
+    expect(body.match(/^ticketera_circuit_state\{/gm)).toHaveLength(6);
 
     await publish(charge('fail'));
     expect(PaymentRejectedSchema.parse(await result()).payload.reason).toBe(
       'gateway_error',
     );
-    expect(await circuit()).toEqual({ closed: 0, open: 1, half_open: 0 });
+    expect(await circuit('demo')).toEqual({ closed: 0, open: 1, half_open: 0 });
+    expect(await circuit('normal')).toEqual(closed);
 
     await eventually(
-      async () => (await circuit()).half_open === 1,
+      async () => (await circuit('demo')).half_open === 1,
       'el circuito semiabierto',
     );
-    expect(await circuit()).toEqual({ closed: 0, open: 0, half_open: 1 });
+    expect(await circuit('demo')).toEqual({ closed: 0, open: 0, half_open: 1 });
+    expect(await circuit('normal')).toEqual(closed);
     expect(requests).toHaveBeenCalledTimes(4);
-    expect(breaker.state()).toBe('open');
+    expect(demo.state()).toBe('open');
+  });
+
+  it('solo el circuito de demo se cierra solo', async () => {
+    await start({ CIRCUIT_OPEN_MS: '100', CIRCUIT_DEMO_RESET_MS: '500' });
+    const lanes = app!.get<CircuitLanes>(CIRCUIT_BREAKERS);
+    for (let failure = 0; failure < 4; failure += 1) {
+      lanes.normal.recordFailure();
+      lanes.demo.recordFailure();
+    }
+
+    await eventually(
+      async () => (await circuit('demo')).closed === 1,
+      'el cierre del circuito de demo',
+    );
+    expect(await circuit('normal')).toEqual({
+      closed: 0,
+      open: 0,
+      half_open: 1,
+    });
   });
 });

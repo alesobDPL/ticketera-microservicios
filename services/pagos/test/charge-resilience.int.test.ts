@@ -28,11 +28,11 @@ import {
 import { assertTopology, buildEnvelope } from '@ticketera/messaging';
 import { createApp as createPasarelaApp } from '../../pasarela-simulada/src/main';
 import { ChargesStore } from '../../pasarela-simulada/src/charges/charges.store';
-import { CIRCUIT_BREAKER } from '../src/app.module';
+import { CIRCUIT_BREAKERS } from '../src/app.module';
 import { ChargeHandler } from '../src/charges/charge.handler';
 import type { ChargeExecutor } from '../src/charges/charge.executor';
 import { ChargesRepository } from '../src/charges/charges.repository';
-import type { CircuitBreaker } from '../src/charges/circuit-breaker';
+import type { CircuitLanes } from '../src/charges/circuit-lanes';
 import { PasarelaClient } from '../src/charges/pasarela.client';
 import { readConfig } from '../src/config';
 import { PagosDatabase } from '../src/db/database';
@@ -294,7 +294,11 @@ describe('Resiliencia de cobros de pagos', () => {
   });
 
   it('abre el circuito tras agotar un cobro, rechaza al siguiente y cierra tras la espera', async () => {
-    await startPasarela({});
+    // Lento pero dentro del timeout: aprueba al primer intento.
+    await startPasarela({
+      SLOW_ATTEMPT_DELAY_MS: '20',
+      SLOW_APPROVE_DELAY_MS: '10',
+    });
     await start({
       PASARELA_TIMEOUT_MS: '200',
       CHARGE_RETRY_BASE_DELAY_MS: '10',
@@ -302,26 +306,27 @@ describe('Resiliencia de cobros de pagos', () => {
       CIRCUIT_WINDOW_MS: '60000',
       CIRCUIT_OPEN_MS: '300',
     });
-    const breaker = app!.get<CircuitBreaker>(CIRCUIT_BREAKER);
+    const { demo, normal } = app!.get<CircuitLanes>(CIRCUIT_BREAKERS);
 
     await publish(charge('fail'));
     const rejectedA = PaymentRejectedSchema.parse(await result());
     expect(rejectedA.payload.reason).toBe('gateway_error');
     expect(calls).toHaveBeenCalledTimes(4);
-    expect(breaker.state()).toBe('open');
+    expect(demo.state()).toBe('open');
+    expect(normal.state()).toBe('closed');
 
-    await publish(charge('none'));
+    await publish(charge('fail'));
     const rejectedB = PaymentRejectedSchema.parse(await result());
     expect(rejectedB.payload.reason).toBe('circuit_open');
     expect(calls).toHaveBeenCalledTimes(4);
 
     await delay(350);
 
-    await publish(charge('none'));
+    await publish(charge('slow'));
     const approvedC = PaymentApprovedSchema.parse(await result());
     expect(approvedC.payload.chargeId).toBeDefined();
     expect(calls).toHaveBeenCalledTimes(5);
-    expect(breaker.state()).toBe('closed');
+    expect(demo.state()).toBe('closed');
   });
 
   it('ante incierto agotado anula el cobro, publica timeout y la clave queda marcada', async () => {

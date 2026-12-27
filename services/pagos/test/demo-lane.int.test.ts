@@ -286,7 +286,7 @@ describe('Cola de demo de pagos', () => {
     expect((await queueState('pagos.dlq'))?.messageCount).toBe(0);
   });
 
-  it('un cobro con falla abre el circuito y el siguiente normal recibe circuit_open', async () => {
+  it('un cobro con falla no afecta al normal', async () => {
     await start({}, { CIRCUIT_OPEN_MS: '60000' });
     const requests = jest.spyOn(store, 'registerRequest');
 
@@ -294,9 +294,29 @@ describe('Cola de demo de pagos', () => {
     expect((await rejected()).payload.reason).toBe('gateway_error');
     expect(requests).toHaveBeenCalledTimes(4);
 
-    await publish(charge('none'));
+    const normal = charge('none');
+    await publish(normal);
+    expect((await approved()).payload.reservationId).toBe(
+      normal.payload.reservationId,
+    );
+    expect(requests).toHaveBeenCalledTimes(5);
+
+    await publishDemo(charge('fail'));
     expect((await rejected()).payload.reason).toBe('circuit_open');
-    expect(requests).toHaveBeenCalledTimes(4);
+    expect(requests).toHaveBeenCalledTimes(5);
+  });
+
+  it('un cobro con falla en pagos.commands tampoco abre el circuito normal', async () => {
+    await start({}, { CIRCUIT_OPEN_MS: '60000' });
+    const requests = jest.spyOn(store, 'registerRequest');
+
+    // Así llega un mensaje reentregado con `demo:redeliver`.
+    await publish(charge('fail'));
+    expect((await rejected()).payload.reason).toBe('gateway_error');
+
+    await publish(charge('none'));
+    await approved();
+    expect(requests).toHaveBeenCalledTimes(5);
   });
 
   it('el latido suma los mensajes en espera de las dos colas', async () => {

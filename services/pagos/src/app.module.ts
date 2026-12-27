@@ -31,6 +31,7 @@ import { ChargeHandler } from './charges/charge.handler';
 import type { ChargeResult } from './charges/charges.repository';
 import { ChargesRepository } from './charges/charges.repository';
 import { CircuitBreaker } from './charges/circuit-breaker';
+import type { CircuitLanes } from './charges/circuit-lanes';
 import { PasarelaClient } from './charges/pasarela.client';
 import { HealthController } from './health/health.controller';
 import { PostgresHealthIndicator } from './health/postgres.indicator';
@@ -48,7 +49,7 @@ import {
   DemoTelemetryRuntime,
 } from './telemetry';
 
-export const CIRCUIT_BREAKER = Symbol('CIRCUIT_BREAKER');
+export const CIRCUIT_BREAKERS = Symbol('CIRCUIT_BREAKERS');
 
 class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
   private messaging?: MessagingHandle;
@@ -190,42 +191,50 @@ export class AppModule {
           useFactory: () => new PasarelaClient(config),
         },
         {
-          provide: CIRCUIT_BREAKER,
+          provide: CIRCUIT_BREAKERS,
           inject: [PinoLogger],
-          useFactory: (logger: PinoLogger) =>
-            new CircuitBreaker({
-              failureThreshold: config.CIRCUIT_FAILURE_THRESHOLD,
-              windowMs: config.CIRCUIT_WINDOW_MS,
-              openMs: config.CIRCUIT_OPEN_MS,
-              onStateChange: () => telemetry?.beat(),
-              logger: logger.logger,
-            }),
+          useFactory: (logger: PinoLogger): CircuitLanes => {
+            const create = (resetMs?: number) =>
+              new CircuitBreaker({
+                failureThreshold: config.CIRCUIT_FAILURE_THRESHOLD,
+                windowMs: config.CIRCUIT_WINDOW_MS,
+                openMs: config.CIRCUIT_OPEN_MS,
+                resetMs,
+                onStateChange: () => telemetry?.beat(),
+                logger: logger.logger,
+              });
+            // Solo el de demo se cierra solo: los pagos normales no lo prueban.
+            return {
+              normal: create(),
+              demo: create(config.CIRCUIT_DEMO_RESET_MS),
+            };
+          },
         },
         {
           provide: SERVICE_METRICS,
-          inject: [CIRCUIT_BREAKER, PinoLogger],
-          useFactory: (breaker: CircuitBreaker, logger: PinoLogger) =>
-            createPagosMetrics(breaker, logger.logger),
+          inject: [CIRCUIT_BREAKERS, PinoLogger],
+          useFactory: (breakers: CircuitLanes, logger: PinoLogger) =>
+            createPagosMetrics(breakers, logger.logger),
         },
         {
           provide: DEMO_TELEMETRY,
           inject: [
             AMQP_CONNECTION,
-            CIRCUIT_BREAKER,
+            CIRCUIT_BREAKERS,
             PostgresHealthIndicator,
             RabbitmqHealthIndicator,
             PinoLogger,
           ],
           useFactory: (
             connection: ReturnType<typeof createAmqpConnection>,
-            breaker: CircuitBreaker,
+            breakers: CircuitLanes,
             postgres: PostgresHealthIndicator,
             rabbitmq: RabbitmqHealthIndicator,
             logger: PinoLogger,
           ) => {
             telemetry = createPagosTelemetry({
               connection,
-              breaker,
+              breakers,
               postgres,
               rabbitmq,
               logger: logger.logger,
@@ -243,21 +252,21 @@ export class AppModule {
           inject: [
             ChargesRepository,
             PasarelaClient,
-            CIRCUIT_BREAKER,
+            CIRCUIT_BREAKERS,
             PinoLogger,
             DEMO_TELEMETRY,
           ],
           useFactory: (
             charges: ChargesRepository,
             pasarela: PasarelaClient,
-            breaker: CircuitBreaker,
+            breakers: CircuitLanes,
             logger: PinoLogger,
             demo: DemoTelemetry,
           ) =>
             new ChargeExecutor(
               charges,
               pasarela,
-              breaker,
+              breakers,
               logger.logger,
               config.CHARGE_RETRY_BASE_DELAY_MS,
               undefined,

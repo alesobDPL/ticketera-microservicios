@@ -7,30 +7,37 @@ import {
 } from '@ticketera/observability';
 import type { AmqpConnectionManager } from 'amqp-connection-manager';
 import type { Logger } from 'pino';
-import type { CircuitBreaker } from './charges/circuit-breaker';
+import {
+  worstState,
+  type CircuitLane,
+  type CircuitLanes,
+} from './charges/circuit-lanes';
 import type { PostgresHealthIndicator } from './health/postgres.indicator';
 import type { RabbitmqHealthIndicator } from './health/rabbitmq.indicator';
 
 export const DEMO_TELEMETRY = Symbol('DEMO_TELEMETRY');
 
 const CIRCUIT_STATES = ['closed', 'open', 'half_open'] as const;
+const CIRCUIT_LANES: readonly CircuitLane[] = ['normal', 'demo'];
 
 export function createPagosMetrics(
-  breaker: CircuitBreaker,
+  breakers: CircuitLanes,
   logger: Pick<Logger, 'warn'>,
 ): ServiceMetrics {
   const metrics = createServiceMetrics({ service: 'pagos', logger });
   metrics.gauge({
     name: 'ticketera_circuit_state',
     help: 'Estado del circuito hacia la pasarela: 1 en el actual',
-    labelNames: ['state'],
+    labelNames: ['lane', 'state'],
     // `observedState` no gasta la prueba del estado semiabierto.
     read() {
-      const current = breaker.observedState();
-      return CIRCUIT_STATES.map((state) => ({
-        labels: { state },
-        value: state === current ? 1 : 0,
-      }));
+      return CIRCUIT_LANES.flatMap((lane) => {
+        const current = breakers[lane].observedState();
+        return CIRCUIT_STATES.map((state) => ({
+          labels: { lane, state },
+          value: state === current ? 1 : 0,
+        }));
+      });
     },
   });
   return metrics;
@@ -38,12 +45,12 @@ export function createPagosMetrics(
 
 export function createPagosTelemetry(options: {
   connection: AmqpConnectionManager;
-  breaker: CircuitBreaker;
+  breakers: CircuitLanes;
   postgres: PostgresHealthIndicator;
   rabbitmq: RabbitmqHealthIndicator;
   logger: Pick<Logger, 'warn' | 'debug'>;
 }): DemoTelemetry {
-  const { connection, breaker, postgres, rabbitmq, logger } = options;
+  const { connection, breakers, postgres, rabbitmq, logger } = options;
   return createDemoTelemetry({
     connection,
     service: 'pagos',
@@ -59,7 +66,7 @@ export function createPagosTelemetry(options: {
         // El circuito se lee al final: pudo cambiar mientras respondía la salud.
         return {
           health: up ? 'up' : 'degraded',
-          breaker: breaker.observedState(),
+          breaker: worstState(breakers),
         };
       },
     },
