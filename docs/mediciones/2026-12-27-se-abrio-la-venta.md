@@ -97,7 +97,7 @@ El tiempo con el circuito abierto se lee de la consola, que se entera del paso a
 
 ### Limitación conocida
 
-Con una sola réplica, un invitado que insiste con «Hacer fallar pagos» **todavía hace rechazar compras normales**. La cola aparte separa la espera, pero las dos colas comparten el circuito de la réplica: un cobro con falla suma las 4 fallas que lo abren durante 15 s, y una compra que llega en esa ventana se rechaza sin cobrar y libera sus asientos. No daña datos. Su corrección es un requisito **Propuesto** para publicar la demo (F9).
+Con una sola réplica, un invitado que insiste con «Hacer fallar pagos» **todavía hace rechazar compras normales**. La cola aparte separa la espera, pero las dos colas comparten el circuito de la réplica: un cobro con falla suma las 4 fallas que lo abren durante 15 s, y una compra que llega en esa ventana se rechaza sin cobrar y libera sus asientos. No daña datos. Su corrección es requisito para publicar la demo en F9 (**Aprobado 2026-12-27**).
 
 ## Barrido de compras demo (`EXPLAIN`)
 

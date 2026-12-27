@@ -336,7 +336,7 @@ flowchart LR
 
 - **Enfriamiento por comprador.** `gateway` acepta un cobro con falla activa cada 30 s por usuario. Repetir el pago de la misma reserva siempre pasa (doble clic); otra reserva recibe 429 `rate_limited`. Los pagos sin falla no se tocan.
 - **Cola aparte.** Los cobros con falla van a `pagos.demo`, así los lentos solo esperan entre sí. El tipo del mensaje no cambia, solo su clave de ruteo.
-- **Limitación conocida.** El circuito sigue compartido por réplica: un invitado insistente con «Hacer fallar pagos» puede abrirlo y hacer rechazar compras normales ([cifras](../../mediciones/2026-12-27-se-abrio-la-venta.md)). **Propuesto** para F9, antes de publicar: un circuito por vía.
+- **Limitación conocida.** El circuito sigue compartido por réplica: un invitado insistente con «Hacer fallar pagos» puede abrirlo y hacer rechazar compras normales ([cifras](../../mediciones/2026-12-27-se-abrio-la-venta.md)). **Aprobado (2026-12-27):** corregirlo en F9, antes de publicar, con un circuito por vía.
 
 ## 7. Flujo de compra y máquina de estados
 
