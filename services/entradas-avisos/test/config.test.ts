@@ -21,6 +21,7 @@ describe('Configuración de entradas y avisos', () => {
     expect(readConfig(environment)).toEqual({
       ...environment,
       PORT: 4004,
+      METRICS_PORT: 9464,
       MAIL_FROM: 'Ticketera <entradas@demo.local>',
       NOTIFY_INTERVAL_MS: 500,
       LOG_LEVEL: 'info',
@@ -32,6 +33,7 @@ describe('Configuración de entradas y avisos', () => {
       readConfig({
         ...environment,
         PORT: '4104',
+        METRICS_PORT: '9564',
         MAIL_FROM: 'Entradas <tickets@demo.local>',
         NOTIFY_INTERVAL_MS: '100',
         LOG_LEVEL: 'debug',
@@ -39,6 +41,7 @@ describe('Configuración de entradas y avisos', () => {
     ).toEqual({
       ...environment,
       PORT: 4104,
+      METRICS_PORT: 9564,
       MAIL_FROM: 'Entradas <tickets@demo.local>',
       NOTIFY_INTERVAL_MS: 100,
       LOG_LEVEL: 'debug',
@@ -47,6 +50,9 @@ describe('Configuración de entradas y avisos', () => {
 
   it.each([
     ['PORT', '65536'],
+    ['METRICS_PORT', '0'],
+    ['METRICS_PORT', '65536'],
+    ['METRICS_PORT', '1.5'],
     ['DATABASE_URL', ' '],
     ['RABBITMQ_URL', ' '],
     ['SMTP_URL', 'sin-url'],

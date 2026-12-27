@@ -7,6 +7,7 @@ const startupFlag = z
 
 const configSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4001),
+  METRICS_PORT: z.coerce.number().int().min(1).max(65535).default(9464),
   DATABASE_URL: z.string().trim().min(1),
   SEED_FILE: z.string().trim().min(1),
   // Solo para el latido de demo: ni la salud ni el catálogo dependen de RabbitMQ.
