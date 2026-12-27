@@ -205,6 +205,21 @@ async function waitForServiceHealthy(service, port, timeoutMs = 60_000) {
   throw new CheckFailure(`El servicio ${service} no respondió en /health/ready tras reiniciarlo.`);
 }
 
+// Los cobros con falla usan el circuito de demo, que se cierra solo 60 s después de abrirse y
+// que las compras normales no cierran. Antes de eso, otro cobro con falla puede salir con circuit_open.
+async function waitForDemoCircuitClosed(timeoutMs = 75_000) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const metrics = dockerCompose(['exec', '-T', 'pagos', 'wget', '-qO-', 'http://127.0.0.1:9464/metrics'],
+      'No se pudieron leer las métricas de pagos');
+    const closed = metrics.split('\n').some((line) => line.startsWith('ticketera_circuit_state{') &&
+      line.includes('lane="demo"') && line.includes('state="closed"') && line.endsWith(' 1'));
+    if (closed) return;
+    await delay(POLL_INTERVAL_MS);
+  } while (Date.now() < deadline);
+  throw new CheckFailure('El circuito de demo de pagos no se cerró a tiempo.');
+}
+
 function readReservation(body) {
   const reservation = body?.reservation;
   if (!UUID.test(reservation?.id ?? '')) {
@@ -244,7 +259,7 @@ async function pay(id, cookie) {
   const send = (status) => request(`/reservations/${id}/pay`, { method: 'POST', status, cookie, headers });
   let response = await send([202, 429]);
   if (response.status === 429) {
-    // Con una falla activa, gateway acepta un cobro cada 30 s por comprador.
+    // Con una falla activa, gateway acepta un cobro cada 10 s por comprador.
     const seconds = Number(response.headers.get('retry-after')) || 30;
     await response.body?.cancel();
     console.log(`Enfriamiento de cobros con falla: se espera ${seconds + 1} s.`);
@@ -329,6 +344,8 @@ try {
   });
 
   await runCheck(3, 'Lentitud: cobro lento aprobado sin asientos inconsistentes', async () => {
+    // Una corrida anterior, propia o de otro smoke, puede haberlo dejado abierto.
+    await waitForDemoCircuitClosed();
     const faultKey = await setDemoFault(buyer.id, 'slow');
     try {
       const { id, seatIds } = await createHold(eventId, buyer.cookie);
@@ -345,9 +362,9 @@ try {
     checkInvariant();
   });
 
-  await runCheck(4, 'Circuito: se abre con fallas repetidas y cierra tras la ventana', async () => {
-    // El circuito de pagos es compartido por proceso, no por comprador: se reutiliza
-    // el mismo invitado para los tres compradores A/B/C de este escenario.
+  await runCheck(4, 'Circuito: las fallas de la demo no frenan las compras normales', async () => {
+    // Los cobros con falla y los normales usan circuitos distintos, compartidos por proceso y no
+    // por comprador: se reutiliza el mismo invitado para las tres compras A/B/C.
     const faultKeyA = await setDemoFault(buyer.id, 'fail');
     try {
       const { id: idA, seatIds: seatsA } = await createHold(eventId, buyer.cookie);
@@ -365,27 +382,33 @@ try {
       await clearDemoFault(faultKeyA);
     }
 
+    // B, sin falla: se aprueba de inmediato con el circuito de demo abierto.
     const { id: idB, seatIds: seatsB } = await createHold(eventId, buyer.cookie);
     await pay(idB, buyer.cookie);
-    const resultB = await waitForReservation(
-      idB, buyer.cookie, (r) => r.status === 'CANCELLED', 'CANCELLED por circuit_open', 15_000,
-    );
-    if (resultB.statusReason !== 'payment_rejected' || resultB.paymentRejectionReason !== 'circuit_open') {
-      throw new CheckFailure(
-        `Se esperaba payment_rejected/circuit_open y se obtuvo ${resultB.statusReason}/${resultB.paymentRejectionReason}.`,
+    await waitForReservation(idB, buyer.cookie, (r) => r.status === 'CONFIRMED', 'CONFIRMED en la compra normal', 15_000);
+    await checkSeatStatus(eventId, observer.cookie, seatsB, 'sold');
+
+    // C, con falla otra vez: el circuito de demo sigue abierto y la rechaza.
+    const faultKeyC = await setDemoFault(buyer.id, 'fail');
+    try {
+      const { id: idC, seatIds: seatsC } = await createHold(eventId, buyer.cookie);
+      await pay(idC, buyer.cookie);
+      const resultC = await waitForReservation(
+        idC, buyer.cookie, (r) => r.status === 'CANCELLED', 'CANCELLED por circuit_open', 15_000,
       );
+      if (resultC.statusReason !== 'payment_rejected' || resultC.paymentRejectionReason !== 'circuit_open') {
+        throw new CheckFailure(
+          `Se esperaba payment_rejected/circuit_open y se obtuvo ${resultC.statusReason}/${resultC.paymentRejectionReason}.`,
+        );
+      }
+      await checkSeatStatus(eventId, observer.cookie, seatsC, 'available');
+    } finally {
+      await clearDemoFault(faultKeyC);
     }
-    await checkSeatStatus(eventId, observer.cookie, seatsB, 'available');
-
-    // El circuito cierra 15 s (CIRCUIT_OPEN_MS) después de abrirse.
-    await delay(16_000);
-
-    const { id: idC, seatIds: seatsC } = await createHold(eventId, buyer.cookie);
-    await pay(idC, buyer.cookie);
-    await waitForReservation(idC, buyer.cookie, (r) => r.status === 'CONFIRMED', 'CONFIRMED tras cerrar el circuito', 30_000);
-    await checkSeatStatus(eventId, observer.cookie, seatsC, 'sold');
 
     checkInvariant();
+    // Los chequeos siguientes cobran con Lentitud, por el mismo circuito de demo.
+    await waitForDemoCircuitClosed();
   });
 
   await runCheck(5, 'Pago tardío: reembolso exactamente una vez', async () => {

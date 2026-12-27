@@ -14,7 +14,7 @@ const reservationsPath = '/api/reservations';
 const streamRoute = '**/api/demo/stream';
 const disconnectedNotice = 'Consola desconectada, reintentando';
 const paymentTimeout = 90_000;
-// Coincide con lo que dura abierto el circuito: tras este silencio ya no puede estar abierto.
+// Silencio que se exige a las compras de los demás archivos E2E antes de seguir.
 const quietSeconds = 15;
 
 type Session = { id: string; state: Awaited<ReturnType<BrowserContext['storageState']>> };
@@ -46,8 +46,8 @@ function queryDatabase(database: 'reservas' | 'pagos', sql: string, ...variables
 }
 
 /**
- * Los demás archivos E2E corren en paralelo y pagan contra el mismo circuito. Antes de provocar
- * fallas, o de comprar de forma que dependa del circuito, espera a que hayan dejado de comprar.
+ * Los demás archivos E2E corren en paralelo. Sus compras van por el circuito normal y no tocan el
+ * de las fallas; aun así se espera a que terminen para que no compitan con estas pruebas.
  */
 async function waitForOtherPurchases() {
   const variables = ['-v', `buyer=${buyer.id}`, '-v', `other=${other.id}`];
@@ -224,13 +224,12 @@ function breaker(page: Page, name: string | RegExp) {
   return demoConsole(page).getByText(name, { exact: true });
 }
 
-/** Si el circuito quedó semiabierto, solo un pago que sale bien lo cierra. */
+/**
+ * Las fallas tienen su propio circuito, que las compras normales no cierran: se cierra solo
+ * 60 s después de abrirse. La consola muestra el peor estado de los dos.
+ */
 async function closeCircuit(page: Page) {
-  await expect(breaker(page, /^Circuito (cerrado|semiabierto)$/)).toBeVisible({ timeout: 30_000 });
-  if (await breaker(page, 'Circuito semiabierto').isVisible()) {
-    await buy(page);
-    await expect(breaker(page, 'Circuito cerrado')).toBeVisible();
-  }
+  await expect(breaker(page, 'Circuito cerrado')).toBeVisible({ timeout: 90_000 });
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -420,7 +419,7 @@ test('Vencer reserva ya en el plano libera el asiento para otra sesión', async 
     .toBeVisible();
 });
 
-// Va al final: abre el circuito, que es compartido por todos los compradores.
+// Va al final: abre el circuito de las fallas, que comparten todos los compradores que las activen.
 test('Hacer fallar pagos rechaza el pago, libera el asiento y abre el circuito', async ({ browser }) => {
   test.setTimeout(420_000);
   await waitForOtherPurchases();
@@ -447,5 +446,4 @@ test('Hacer fallar pagos rechaza el pago, libera el asiento y abre el circuito',
   await deactivateFault(page, 'Hacer fallar pagos');
   await expect(breaker(page, 'Circuito semiabierto')).toBeVisible({ timeout: 30_000 });
   await closeCircuit(page);
-  await expect(breaker(page, 'Circuito cerrado')).toBeVisible();
 });
