@@ -93,7 +93,7 @@ flowchart LR
   rs -- reservation.confirmed --> mq
   mq --> ea
   ea --> mp[Mailpit]
-  mq -. demo.traces .-> gw
+  mq -.->|demo.traces| gw
   gw & ev & rs & pg & ea --- db[(PostgreSQL · 5 bases)]
   gw & rs --- rd[(Redis)]
 ```
