@@ -2,15 +2,17 @@
 
 Una ticketera con mapa de asientos hecha como microservicios, para ver y explicar cómo se coordinan servicios distribuidos **y qué hacen cuando algo falla**. Los pagos y los correos son simulados: no se cobra nada ni sale ningún correo de tu equipo.
 
+Hecha con TypeScript, NestJS, Next.js, PostgreSQL, RabbitMQ y Redis.
+
 ![Compra completa con el modo demo activo: se eligen dos asientos, se paga, los cuatro pasos de la saga quedan en «Listo» y aparece la entrada con su código QR.](docs/demo/compra.gif)
 
 ## Qué demuestra
 
 - **Ningún asiento se vende dos veces,** aunque muchos compradores pidan el mismo a la vez.
-- **Saga con compensación:** si el pago falla o llega tarde, los asientos se liberan y el cobro se reembolsa.
-- **Mensajes que no se pierden ni se procesan dos veces:** outbox transaccional y consumidores idempotentes sobre RabbitMQ.
-- **Resiliencia frente a la pasarela de pagos:** timeout, reintentos con backoff y circuit breaker.
-- **Una consola en vivo** («Modo demo») que muestra qué pasa entre los servicios mientras compras, con botones para provocar fallas.
+- **Saga con compensación** (una compra en varios pasos, con marcha atrás): si el pago falla, los asientos se liberan; si llega tarde, además se reembolsa.
+- **Mensajes que no se pierden ni se procesan dos veces** sobre RabbitMQ: cada mensaje se guarda junto con el dato y se envía después (outbox), y quien lo recibe ignora las copias (idempotencia).
+- **Resiliencia frente a la pasarela de pagos:** timeout, reintentos con esperas cada vez más largas (backoff) y circuit breaker, que deja de llamar a un servicio que está fallando.
+- **Una consola en vivo** (con «Modo demo» aparece el panel «Detrás de escena») que muestra qué pasa entre los servicios mientras compras, con botones para provocar fallas.
 
 ![Pago lento: la consola muestra el primer intento con timeout, la reserva se vence a propósito y la pantalla termina en «Venció; el cobro fue reembolsado».](docs/demo/pago-tardio.gif)
 
@@ -36,12 +38,12 @@ docker compose up --build --wait
 
 La primera construcción descarga imágenes y dependencias y tarda varios minutos. Cuando termina:
 
-- **Tienda:** <http://localhost:3000>. Pulsa «Entrar como demo».
+- **Tienda:** <http://localhost:3000>. Pulsa «Entrar» y luego «Entrar como demo».
 - **Correos:** <http://localhost:8025> (Mailpit).
 
-La pila usa los puertos 3000, 4000, 4001, 4002, 5433, 5672, 6380, 8025, 1025 y 15672, todos solo en `127.0.0.1`. Si alguno está ocupado, detén lo que lo usa; los de PostgreSQL y Redis se cambian en `.env` (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`).
+La pila usa los puertos 3000, 4000, 4001, 4002, 5433, 5672, 6380, 8025, 1025 y 15672, todos solo en `127.0.0.1`. Si alguno está ocupado, cierra el programa que lo usa y repite el `up`. Para saber cuál es: `lsof -i :3000` (Linux y macOS) o `netstat -ano | findstr :3000` (Windows), cambiando el número de puerto. Solo los de PostgreSQL y Redis se pueden cambiar en `.env` (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`).
 
-Se permiten **5 entradas de invitado cada 10 minutos.** Si las agotas, usa «Entrar con usuario» con `ana@demo.local` o `bruno@demo.local`; sus contraseñas son `FIXED_USER_1_PASSWORD` y `FIXED_USER_2_PASSWORD` de tu `.env`.
+Se permiten **5 entradas de invitado cada 10 minutos.** Si las agotas, entra con el formulario de correo y contraseña como `ana@demo.local` o `bruno@demo.local`; las contraseñas son `FIXED_USER_1_PASSWORD` y `FIXED_USER_2_PASSWORD` de tu `.env`.
 
 Para bajar la pila conservando los datos:
 
@@ -62,14 +64,16 @@ docker compose down -v
 1. Entra como demo y abre **Gala de Verano**.
 2. Activa el interruptor **Modo demo**.
 3. Elige dos asientos, pulsa **Retener asientos** y luego **Pagar (simulado)**.
-4. Mira la consola: Reservas, Pagos, Entradas y Avisos pasan a **Listo**, y la pantalla queda en **Pago aprobado** con la entrada y su QR.
+4. Mira el panel «Detrás de escena» (la consola; en pantallas angostas queda plegada abajo): Reservas, Pagos, Entradas y Avisos pasan a **Listo**, y la pantalla queda en **Pago aprobado** con la entrada y su QR.
 
 **Un pago que llega tarde**
 
-1. Vuelve a Eventos, abre otro evento y, en la consola, activa **Lentitud**.
-2. Retén un asiento y págalo.
-3. Cuando veas **Intento 1 de 4: timeout**, pulsa **Vencer reserva ya**.
+1. Vuelve a Eventos, abre otro evento y, en la consola, activa **Lentitud**. El panel sigue mostrando la compra anterior hasta que empieces esta.
+2. Retén un asiento y, antes de pagar, deja a la vista el botón **Vencer reserva ya**.
+3. Paga y, cuando veas **Intento 1 de 4: timeout**, pulsa ese botón. Tienes unos 7 segundos.
 4. La reserva vence, el cobro se aprueba después y la pantalla termina en **Venció; el cobro fue reembolsado**.
+
+«Lentitud» se apaga sola a los 2 minutos, o al pulsarla otra vez.
 
 ## Arquitectura
 
@@ -119,10 +123,10 @@ Entre dos pagos con falla activa («Hacer fallar pagos» o «Lentitud») **esper
 | Circuit breaker | 1. En una segunda pestaña, retén un asiento de **otro** evento, sin pagarlo. 2. En la primera, activa «Hacer fallar pagos», retén y paga. 3. Al ver el rechazo, apaga la falla y paga en la segunda antes de 15 s | Tras 4 fallas el circuito se abre; el segundo pago se rechaza al instante con «Circuito abierto: no se llamó a la pasarela». A los 15 s pasa a semiabierto |
 | Timeout y reintentos | Activa «Lentitud», retén y paga | Dos intentos con timeout y el tercero aprobado, con las esperas a la vista |
 | Pago tardío y reembolso | El segundo [recorrido](#recorrido-de-2-minutos) | «Venció; el cobro fue reembolsado» |
-| Consumidor idempotente | Haz una compra. `node scripts/demo-redeliver.mjs` lista los últimos mensajes; repítelo con al final el `messageId` de uno que tenga consumidor | El mensaje entra dos veces y se procesa una: «duplicado ignorado» |
-| Outbox transaccional | Retén un asiento, ejecuta `docker compose stop rabbitmq`, paga y, antes de 2 minutos, `docker compose start rabbitmq` | El pago queda «Procesando pago» y se completa al volver la cola |
+| Consumidor idempotente | Haz una compra. `node scripts/demo-redeliver.mjs` lista los últimos mensajes; repítelo con al final el `messageId` de uno que tenga consumidor. El script sugiere `pnpm demo:redeliver`, que es lo mismo | El mensaje entra dos veces y se procesa una: «duplicado ignorado» |
+| Outbox transaccional | Retén un asiento, ejecuta `docker compose stop rabbitmq`, paga y, antes de 2 minutos, `docker compose start rabbitmq` | El pago queda «Procesando pago» y se completa al volver la cola. Mientras tanto la consola muestra los servicios «Sin datos», porque su estado también viaja por RabbitMQ |
 | Health checks | `docker compose stop eventos` y mira la consola; vuelve con `docker compose start eventos`. Opcional, Uptime Kuma: `node scripts/kuma-setup.mjs`, en <http://localhost:3001> (usuario `admin`, contraseña `KUMA_PASSWORD` de tu `.env`) | El servicio aparece «Caído» |
-| Logs con correlation id | Haz una compra, copia el id de 8 caracteres de la consola y búscalo en `docker compose logs` | El mismo id en todos los servicios que participaron |
+| Logs con correlation id | Haz una compra, copia el id de 8 caracteres que se repite en las líneas del log en vivo (no es el «Código de compra») y búscalo en `docker compose logs` | El mismo id en todos los servicios que participaron |
 | Rate limit | `node -e "Promise.all(Array.from({length:320},()=>fetch('http://localhost:4000/events'))).then(r=>console.log(r.filter(x=>x.status===429).length,'respuestas 429'))"` | Las que pasan de 300 por minuto reciben 429 |
 | Consumidores en competencia | `docker compose up -d --wait --scale pagos=2` y haz varias compras | Los cobros se reparten entre las dos réplicas (`docker compose logs pagos`) |
 
