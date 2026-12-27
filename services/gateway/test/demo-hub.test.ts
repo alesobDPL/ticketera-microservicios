@@ -9,6 +9,7 @@ import {
 } from '@ticketera/contracts';
 import {
   DemoHub,
+  DemoHubCapacityError,
   DemoHubClosedError,
   DemoStreamLimitError,
 } from '../src/demo/demo-hub';
@@ -53,10 +54,19 @@ function trace(userId: string, detail = 'Retención creada'): Trace {
   };
 }
 
-function setup(options: { connected?: boolean; staleAfterMs?: number } = {}) {
+function setup(
+  options: {
+    connected?: boolean;
+    staleAfterMs?: number;
+    maxStreams?: number;
+    maxStreamsPerIp?: number;
+  } = {},
+) {
   let time = 1_000_000;
   const hub = new DemoHub({
     now: () => time,
+    maxStreams: options.maxStreams ?? 200,
+    maxStreamsPerIp: options.maxStreamsPerIp ?? 30,
     ...(options.staleAfterMs ? { staleAfterMs: options.staleAfterMs } : {}),
   });
   if (options.connected ?? true) hub.setBroker(true);
@@ -71,9 +81,11 @@ function setup(options: { connected?: boolean; staleAfterMs?: number } = {}) {
   };
 }
 
-function subscribe(hub: DemoHub, userId: string) {
+function subscribe(hub: DemoHub, userId: string, ip = '10.0.0.1') {
   const events: DemoStreamEvent[] = [];
-  const unsubscribe = hub.subscribe(userId, (event) => events.push(event));
+  const unsubscribe = hub.subscribe({ userId, ip }, (event) =>
+    events.push(event),
+  );
   const traces = () =>
     events.flatMap((event) => (event.type === 'trace' ? [event.trace] : []));
   return { events, traces, unsubscribe };
@@ -355,9 +367,60 @@ describe('DemoHub: trazas y suscriptores', () => {
     expect(() => subscribe(hub, userA)).toThrow(DemoStreamLimitError);
   });
 
+  it('rechaza el stream que pasa el tope de una IP, con usuarios distintos', () => {
+    const { hub } = setup({ maxStreamsPerIp: 2 });
+    const first = subscribe(hub, randomUUID(), '10.0.0.1');
+    subscribe(hub, randomUUID(), '10.0.0.1');
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.1')).toThrow(
+      DemoStreamLimitError,
+    );
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.2')).not.toThrow();
+    first.unsubscribe();
+    // Cerrar dos veces el mismo stream no libera un segundo cupo.
+    first.unsubscribe();
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.1')).not.toThrow();
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.1')).toThrow(
+      DemoStreamLimitError,
+    );
+  });
+
+  it('rechaza el stream que pasa el tope global', () => {
+    const { hub } = setup({ maxStreams: 2 });
+    const first = subscribe(hub, userA, '10.0.0.1');
+    subscribe(hub, userB, '10.0.0.2');
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.3')).toThrow(
+      DemoHubCapacityError,
+    );
+    first.unsubscribe();
+    first.unsubscribe();
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.3')).not.toThrow();
+    expect(() => subscribe(hub, randomUUID(), '10.0.0.4')).toThrow(
+      DemoHubCapacityError,
+    );
+  });
+
+  it('cerrar un stream libera a la vez los cupos de usuario, IP y global', () => {
+    const { hub } = setup({ maxStreams: 3, maxStreamsPerIp: 3 });
+    const streams = [1, 2, 3].map(() => subscribe(hub, userA));
+    streams[0].unsubscribe();
+    expect(() => subscribe(hub, userA)).not.toThrow();
+  });
+
+  it('un rechazo no consume ningún cupo', () => {
+    const { hub } = setup({ maxStreams: 5, maxStreamsPerIp: 4 });
+    for (let i = 0; i < 3; i++) subscribe(hub, userA);
+    expect(() => subscribe(hub, userA)).toThrow(DemoStreamLimitError);
+    subscribe(hub, userB);
+    expect(() => subscribe(hub, userB)).toThrow(DemoStreamLimitError);
+    expect(() => subscribe(hub, userB, '10.0.0.2')).not.toThrow();
+    expect(() => subscribe(hub, userB, '10.0.0.3')).toThrow(
+      DemoHubCapacityError,
+    );
+  });
+
   it('un send que lanza no afecta a los demás', () => {
     const { hub } = setup();
-    hub.subscribe(userA, () => {
+    hub.subscribe({ userId: userA, ip: '10.0.0.1' }, () => {
       throw new Error('roto');
     });
     const healthy = subscribe(hub, userA);

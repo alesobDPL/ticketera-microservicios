@@ -3,8 +3,10 @@ import {
   Body,
   Controller,
   HttpCode,
+  Inject,
   Param,
   Post,
+  Req,
   Res,
   Sse,
   UseGuards,
@@ -22,7 +24,10 @@ import { PinoLogger } from 'nestjs-pino';
 import { catchError, throwError, type Observable } from 'rxjs';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { RequireSessionGuard } from '../auth/require-session.guard';
+import type { SessionRequest } from '../auth/session.middleware';
 import type { SessionUser } from '../auth/session.service';
+import { GATEWAY_CONFIG, type GatewayConfig } from '../config';
+import { clientIp } from '../rate-limit/client-ip';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import { ReservasClient } from '../reservations/reservas.client';
 import {
@@ -30,7 +35,11 @@ import {
   reservationError,
 } from '../reservations/reservas-proxy';
 import { DemoFaultReader } from './demo-fault.reader';
-import { DemoHubClosedError, DemoStreamLimitError } from './demo-hub';
+import {
+  DemoHubCapacityError,
+  DemoHubClosedError,
+  DemoStreamLimitError,
+} from './demo-hub';
 import { DemoTracesRuntime } from './demo-traces.runtime';
 
 @Controller('demo')
@@ -41,6 +50,7 @@ export class DemoController {
     private readonly demoFault: DemoFaultReader,
     private readonly traces: DemoTracesRuntime,
     private readonly logger: PinoLogger,
+    @Inject(GATEWAY_CONFIG) private readonly config: GatewayConfig,
   ) {}
 
   @Post('faults')
@@ -84,14 +94,19 @@ export class DemoController {
   @RateLimit('read')
   stream(
     @CurrentUser() session: SessionUser,
+    @Req() request: SessionRequest,
     @Res({ passthrough: true }) response: ServerResponse,
   ): Observable<MessageEvent> {
-    return this.traces.stream(session.id, response).pipe(
+    const ip = clientIp(request, this.config.TRUST_PROXY);
+    return this.traces.stream({ userId: session.id, ip }, response).pipe(
       catchError((error: unknown) =>
         throwError(() => {
           if (error instanceof DemoStreamLimitError)
             return reservationError('demo_stream_limit');
-          if (error instanceof DemoHubClosedError)
+          if (
+            error instanceof DemoHubCapacityError ||
+            error instanceof DemoHubClosedError
+          )
             return reservationError('demo_unavailable');
           return error;
         }),

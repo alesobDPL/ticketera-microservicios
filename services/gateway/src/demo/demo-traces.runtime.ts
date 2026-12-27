@@ -18,12 +18,13 @@ import { GATEWAY_CONFIG, type GatewayConfig } from '../config';
 import { PostgresIndicator } from '../health/postgres.indicator';
 import { RedisIndicator } from '../health/redis.indicator';
 import { DemoFaultReader } from './demo-fault.reader';
-import { DemoHub } from './demo-hub';
+import { DemoHub, type DemoSubscription } from './demo-hub';
 
 const STATE_INTERVAL_MS = 2_000;
 const SELF_HEALTH_INTERVAL_MS = 5_000;
 const STREAMS_CLOSE_TIMEOUT_MS = 1_000;
 const AMQP_CONNECT_TIMEOUT_MS = 2_000;
+const STREAM_AGE_JITTER = 0.1;
 
 interface OpenStream {
   response: ServerResponse;
@@ -33,7 +34,7 @@ interface OpenStream {
 // Dueño de la conexión AMQP y de los streams abiertos de la consola demo.
 @Injectable()
 export class DemoTracesRuntime implements OnModuleInit, OnModuleDestroy {
-  private readonly hub = new DemoHub();
+  private readonly hub: DemoHub;
   private readonly streams = new Set<OpenStream>();
   private connection?: ReturnType<typeof createAmqpConnection>;
   private consumer?: ReturnType<typeof createTraceConsumer>;
@@ -47,7 +48,12 @@ export class DemoTracesRuntime implements OnModuleInit, OnModuleDestroy {
     private readonly postgres: PostgresIndicator,
     private readonly redis: RedisIndicator,
     private readonly logger: PinoLogger,
-  ) {}
+  ) {
+    this.hub = new DemoHub({
+      maxStreams: config.DEMO_STREAMS_MAX,
+      maxStreamsPerIp: config.DEMO_STREAMS_PER_IP,
+    });
+  }
 
   onModuleInit(): void {
     if (!this.config.RABBITMQ_URL) return;
@@ -81,7 +87,10 @@ export class DemoTracesRuntime implements OnModuleInit, OnModuleDestroy {
   }
 
   // El cupo se toma al suscribirse y se libera en la limpieza del Observable.
-  stream(userId: string, response: ServerResponse): Observable<MessageEvent> {
+  stream(
+    { userId, ip }: DemoSubscription,
+    response: ServerResponse,
+  ): Observable<MessageEvent> {
     return new Observable<MessageEvent>((subscriber) => {
       const send = (event: DemoStreamEvent) => subscriber.next({ data: event });
       const sendState = () => {
@@ -92,7 +101,7 @@ export class DemoTracesRuntime implements OnModuleInit, OnModuleDestroy {
       const recent: DemoStreamEvent[] = [];
       let ready = false;
       let faultSent = false;
-      const unsubscribe = this.hub.subscribe(userId, (event) => {
+      const unsubscribe = this.hub.subscribe({ userId, ip }, (event) => {
         if (event.type === 'fault') faultSent = true;
         if (ready) send(event);
         else recent.push(event);
@@ -103,6 +112,13 @@ export class DemoTracesRuntime implements OnModuleInit, OnModuleDestroy {
       sendState();
       recent.forEach(send);
       const timer = setInterval(sendState, STATE_INTERVAL_MS);
+      const expiry = setTimeout(
+        () => this.expire(stream),
+        // El azar evita que los streams abiertos a la vez reconecten juntos.
+        this.config.DEMO_STREAM_MAX_AGE_SECONDS *
+          1_000 *
+          (1 - Math.random() * STREAM_AGE_JITTER),
+      );
       void this.demoFault.state(userId).then((fault) => {
         // Una falla avisada mientras se leía es más nueva que esta lectura.
         if (!faultSent && !subscriber.closed) send({ type: 'fault', fault });
@@ -110,10 +126,25 @@ export class DemoTracesRuntime implements OnModuleInit, OnModuleDestroy {
 
       return () => {
         clearInterval(timer);
+        clearTimeout(expiry);
         unsubscribe();
         this.streams.delete(stream);
       };
     });
+  }
+
+  // La reconexión vuelve a pasar por la sesión y por los topes.
+  private expire({ response, complete }: OpenStream): void {
+    complete();
+    // Un cliente que no lee no puede conservar la conexión.
+    const force = setTimeout(
+      () => response.destroy(),
+      STREAMS_CLOSE_TIMEOUT_MS,
+    );
+    force.unref();
+    void finished(response)
+      .catch(() => undefined)
+      .then(() => clearTimeout(force));
   }
 
   async onModuleDestroy(): Promise<void> {

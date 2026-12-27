@@ -60,6 +60,15 @@ const configSchema = z
       .max(2_147_483_647)
       .default(30),
     METRICS_PORT: z.coerce.number().int().min(1).max(65535).default(9464),
+    // Máximo lo que admite un temporizador de Node, en segundos.
+    DEMO_STREAM_MAX_AGE_SECONDS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(2_147_483)
+      .default(900),
+    DEMO_STREAMS_MAX: z.coerce.number().int().positive().default(200),
+    DEMO_STREAMS_PER_IP: z.coerce.number().int().positive().default(30),
   })
   .superRefine((config, context) => {
     const requiredPasswords: Array<
