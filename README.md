@@ -36,7 +36,7 @@ cp .env.example .env
 docker compose up --build --wait
 ```
 
-La primera construcción descarga imágenes y dependencias y tarda varios minutos. Cuando termina:
+Si ya tenías un `.env` de antes, agrega las variables `*_MQ_PASSWORD` de `.env.example` (cada servicio entra a RabbitMQ con su propio usuario). La primera construcción descarga imágenes y dependencias y tarda varios minutos. Cuando termina:
 
 - **Tienda:** <http://localhost:3000>. Pulsa «Entrar» y luego «Entrar como demo».
 - **Correos:** <http://localhost:8025> (Mailpit).
@@ -70,7 +70,7 @@ docker compose down -v
 
 1. Vuelve a Eventos, abre otro evento y, en la consola, activa **Lentitud**. El panel sigue mostrando la compra anterior hasta que empieces esta.
 2. Retén un asiento y paga.
-3. En cuanto veas **Intento 1 de 4: timeout**, pulsa **Vencer reserva ya**, debajo del log (baja hasta él si no se ve). Tienes unos 7 segundos: si llegas tarde, el pago se aprueba; espera 30 segundos y repite.
+3. En cuanto veas **Intento 1 de 4: timeout**, pulsa **Vencer reserva ya**, debajo del log (baja hasta él si no se ve). Tienes unos 7 segundos: si llegas tarde, el pago se aprueba; espera 10 segundos y repite.
 4. La reserva vence, el cobro se aprueba después y la pantalla termina en **Venció; el cobro fue reembolsado**.
 
 «Lentitud» se apaga sola a los 2 minutos, o al pulsarla otra vez.
@@ -114,7 +114,7 @@ Los cinco servicios que guardan datos tienen cada uno su base y un usuario de Po
 
 Para los botones hace falta **Modo demo**. Los comandos se ejecutan en la carpeta del proyecto.
 
-Entre dos pagos con falla activa («Hacer fallar pagos» o «Lentitud») **espera 30 segundos**: antes, la tienda responde «Demasiados intentos».
+Entre dos pagos con falla activa («Hacer fallar pagos» o «Lentitud») **espera 10 segundos**: antes, la tienda responde «Demasiados intentos».
 
 | Patrón | Pasos | Qué se ve |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ Entre dos pagos con falla activa («Hacer fallar pagos» o «Lentitud») **esper
 | Retención con vencimiento | Retén un asiento y pulsa «Vencer reserva ya» | El asiento vuelve a estar libre para todos |
 | Idempotencia del pago | Abre las herramientas del navegador (F12, pestaña Red) y paga. Clic derecho en el pedido `pay` → «Copiar como fetch», pégalo en la consola de F12 y ejecútalo | El pedido repetido responde 202 con el estado actual y no hay un segundo cobro. El doble clic ni llega a repetirlo: el botón se bloquea |
 | Saga con compensación | Activa «Hacer fallar pagos», retén y paga | «El pago fue rechazado»: no se cobra y los asientos se liberan |
-| Circuit breaker | 1. En una segunda pestaña, retén un asiento de **otro** evento, sin pagarlo. 2. En la primera, activa «Hacer fallar pagos», retén y paga. 3. Al ver el rechazo, apaga la falla y paga en la segunda antes de 15 s | Tras 4 fallas el circuito se abre; el segundo pago se rechaza al instante con «Circuito abierto: no se llamó a la pasarela». A los 15 s pasa a semiabierto |
+| Circuit breaker | 1. Activa «Hacer fallar pagos», retén y paga. 2. Sin apagar la falla, retén otro asiento y paga entre 10 y 20 s después del primer «Pagar». 3. En una ventana de incógnito (otro comprador, sin falla), compra un asiento | Tras 4 fallas el circuito de la demo se abre y el segundo pago se rechaza al instante con «Circuito abierto: no se llamó a la pasarela». La compra sin falla se aprueba: va por otro circuito. A los 15 s el de la demo pasa a semiabierto y a los 60 s se cierra solo |
 | Timeout y reintentos | Activa «Lentitud», retén y paga | Dos intentos con timeout y el tercero aprobado, con las esperas a la vista |
 | Pago tardío y reembolso | El segundo [recorrido](#recorrido-de-2-minutos) | «Venció; el cobro fue reembolsado» |
 | Consumidor idempotente | Haz una compra. `node scripts/demo-redeliver.mjs` lista los últimos mensajes; repítelo con al final el `messageId` de uno que tenga consumidor. El script sugiere `pnpm demo:redeliver`, que es lo mismo | El mensaje entra dos veces y se procesa una: «duplicado ignorado» |

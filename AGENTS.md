@@ -56,6 +56,10 @@ Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2, 20
 | Carga «se abrió la venta», con informe en `load/k6/out/` | `pnpm load:sale` |
 | Levantar y configurar Uptime Kuma (con la pila arriba) | `pnpm kuma:setup` |
 | Comprobar que Kuma marca un servicio caído | `pnpm smoke:kuma` |
+| Comprobar una demo publicada, solo con pedidos públicos (crea 5 invitados) | `PUBLIC_URL=https://… pnpm smoke:public` |
+| Producción: crear el `.env` con secretos aleatorios | `sh infra/prod/create-env.sh` |
+| Producción: publicar el commit actual (**borra los datos**) | `sh infra/prod/deploy.sh` |
+| Producción: reiniciar la demo (**borra los datos**) | `sh infra/prod/reset.sh` |
 | Regrabar los GIF del README en `apps/web/.next/playwright-video/` (pila arriba y `ffmpeg`) | `pnpm demo:video` |
 | Bajar la pila con Kuma (agregar `-v` solo en proyectos de prueba: borra las bases) | `docker compose --profile ops down` |
 
