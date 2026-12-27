@@ -90,13 +90,69 @@ test('reservation.confirmed conserva su payload sin userId', () => {
     'seats',
     'totalClp',
     'confirmedAt',
+    'userId',
   ]);
+});
+
+test('reservation.confirmed acepta un payload de F5 sin userId', () => {
+  const payload = {
+    reservationId,
+    buyer: { name: 'Invitado', email: 'guest@demo.local' },
+    event: { id: eventId, name: 'Gala de Verano', startsAt: '2028-01-22T20:00:00-03:00' },
+    seats: [{ seatId: 'F1', label: 'F1' }],
+    totalClp: 18000,
+    confirmedAt: envelope.occurredAt,
+  };
+  expect(ReservationConfirmedPayloadSchema.parse(payload)).toEqual(payload);
+});
+
+test('reservation.confirmed acepta userId cuando está presente como uuid', () => {
+  const payload = {
+    reservationId,
+    buyer: { name: 'Invitado', email: 'guest@demo.local' },
+    event: { id: eventId, name: 'Gala de Verano', startsAt: '2028-01-22T20:00:00-03:00' },
+    seats: [{ seatId: 'F1', label: 'F1' }],
+    totalClp: 18000,
+    confirmedAt: envelope.occurredAt,
+    userId: 'd630ce34-91a4-431b-9868-f627f1984e14',
+  };
+  expect(ReservationConfirmedPayloadSchema.parse(payload)).toEqual(payload);
+});
+
+test('reservation.confirmed rechaza un userId que no es uuid', () => {
+  const payload = {
+    reservationId,
+    buyer: { name: 'Invitado', email: 'guest@demo.local' },
+    event: { id: eventId, name: 'Gala de Verano', startsAt: '2028-01-22T20:00:00-03:00' },
+    seats: [{ seatId: 'F1', label: 'F1' }],
+    totalClp: 18000,
+    confirmedAt: envelope.occurredAt,
+    userId: 'no-es-un-uuid',
+  };
+  expect(ReservationConfirmedPayloadSchema.safeParse(payload).success).toBe(false);
 });
 
 test('exporta los esquemas de reservation.demo_expired', () => {
   expect(MESSAGE_TYPES.RESERVATION_DEMO_EXPIRED).toBe('reservation.demo_expired');
   expect(ReservationDemoExpiredPayloadSchema.parse({ reservationId })).toEqual({ reservationId });
   expect(MessageSchemas['reservation.demo_expired']).toBe(ReservationDemoExpiredSchema);
+});
+
+test('reservation.demo_expired acepta userId cuando está presente como uuid', () => {
+  const userId = 'd630ce34-91a4-431b-9868-f627f1984e14';
+  expect(ReservationDemoExpiredPayloadSchema.parse({ reservationId, userId })).toEqual({
+    reservationId,
+    userId,
+  });
+});
+
+test('reservation.demo_expired rechaza un userId que no es uuid', () => {
+  expect(
+    ReservationDemoExpiredPayloadSchema.safeParse({
+      reservationId,
+      userId: 'no-es-un-uuid',
+    }).success,
+  ).toBe(false);
 });
 
 test.each([{}, { reservationId: 'no-es-un-uuid' }])(

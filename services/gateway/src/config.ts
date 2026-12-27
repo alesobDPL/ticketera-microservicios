@@ -14,6 +14,7 @@ const configSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
+    RABBITMQ_URL: z.url().optional(),
     EVENTOS_URL: z.url(),
     EVENTOS_TIMEOUT_MS: z.coerce
       .number()
@@ -50,6 +51,7 @@ const configSchema = z
     RATE_LIMIT_LOGIN: rateLimit.default('10/300'),
     RATE_LIMIT_WRITE: rateLimit.default('30/60'),
     RATE_LIMIT_READ: rateLimit.default('300/60'),
+    RATE_LIMIT_DEMO: rateLimit.default('10/60'),
   })
   .superRefine((config, context) => {
     const requiredPasswords: Array<

@@ -42,8 +42,41 @@ describe('configuración de gateway', () => {
       RATE_LIMIT_LOGIN: '10/300',
       RATE_LIMIT_WRITE: '30/60',
       RATE_LIMIT_READ: '300/60',
+      RATE_LIMIT_DEMO: '10/60',
     });
   });
+
+  it('arranca sin RABBITMQ_URL y acepta una válida', () => {
+    const base = { ...env, EVENTOS_URL: 'http://localhost:4001' };
+    expect(readConfig(base).RABBITMQ_URL).toBeUndefined();
+    expect(
+      readConfig({ ...base, RABBITMQ_URL: 'amqp://localhost:5672' })
+        .RABBITMQ_URL,
+    ).toBe('amqp://localhost:5672');
+  });
+
+  it('rechaza RABBITMQ_URL vacía', () => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        RABBITMQ_URL: '',
+      }),
+    ).toThrow('RABBITMQ_URL');
+  });
+
+  it.each(['abc', '0/60', '10/0', ''])(
+    'rechaza RATE_LIMIT_DEMO=%s',
+    (limit) => {
+      expect(() =>
+        readConfig({
+          ...env,
+          EVENTOS_URL: 'http://localhost:4001',
+          RATE_LIMIT_DEMO: limit,
+        }),
+      ).toThrow('RATE_LIMIT_DEMO');
+    },
+  );
 
   it('permite configurar el timeout de entradas', () => {
     expect(

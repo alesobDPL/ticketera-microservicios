@@ -40,3 +40,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Columna del comprador en modo demo (ver DemoLayout). */
+@container buyer (width < 768px) {
+  .catalog {
+    gap: var(--space-24);
+    padding: var(--space-24) var(--space-16);
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

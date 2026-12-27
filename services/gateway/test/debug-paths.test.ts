@@ -6,6 +6,9 @@ import { SESSION_COOKIE, type Ticket } from '@ticketera/contracts';
 import request from 'supertest';
 import { UsersRepository } from '../src/auth/users.repository';
 import { readConfig } from '../src/config';
+import { DemoFaultReader } from '../src/demo/demo-fault.reader';
+import { PostgresIndicator } from '../src/health/postgres.indicator';
+import { RedisIndicator } from '../src/health/redis.indicator';
 import { createApp } from '../src/main';
 import { RateLimiter } from '../src/rate-limit/rate-limiter';
 
@@ -147,5 +150,46 @@ describe('debugPaths del gateway (CA5/N5)', () => {
     const completionLog = logs.find((log) => log.msg === 'request completed');
     expect(completionLog).toBeDefined();
     expect(completionLog?.level).toBe('debug');
+  });
+
+  it('GET /demo/stream con 200 se registra en nivel debug', async () => {
+    await startGateway({});
+    // Aquí no hay Redis ni PostgreSQL: se simulan sus lecturas.
+    jest
+      .spyOn(app!.get(DemoFaultReader), 'state')
+      .mockResolvedValue({ mode: 'none', secondsLeft: 0 });
+    jest
+      .spyOn(app!.get(PostgresIndicator), 'check')
+      .mockResolvedValue({ postgres: { status: 'up' } });
+    jest
+      .spyOn(app!.get(RedisIndicator), 'check')
+      .mockResolvedValue({ redis: { status: 'up' } });
+    await app!.listen(0, '127.0.0.1');
+    mockLogLines.length = 0;
+
+    const client = new AbortController();
+    const response = await fetch(`${await app!.getUrl()}/demo/stream`, {
+      headers: { Cookie: cookie },
+      signal: client.signal,
+    });
+    expect(response.status).toBe(200);
+    await response.body!.getReader().read();
+    client.abort();
+
+    const completed = () =>
+      mockLogLines
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              msg?: string;
+              level?: string;
+              req?: { url?: string };
+            },
+        )
+        .find((log) => log.req?.url === '/demo/stream');
+    const deadline = Date.now() + 5_000;
+    while (!completed() && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(completed()?.level).toBe('debug');
   });
 });

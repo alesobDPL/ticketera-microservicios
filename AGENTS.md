@@ -36,7 +36,7 @@ Tu último mensaje es solo el JSON de entrega (el esquema lo envía Claude): com
 
 ## Comandos
 
-Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
+Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2 y 2026-12-24 con el de F6. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
 
 | Acción | Comando |
 | --- | --- |
@@ -48,6 +48,8 @@ Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2. La
 | Lint | `pnpm lint` |
 | Tipos | `pnpm typecheck` |
 | Comprobación de la pila F2 | `pnpm smoke:f2` |
+| Comprobación de F6 con la pila arriba | `pnpm smoke:f6` |
+| Reentregar un mensaje (sin argumento, lista los últimos 10) | `pnpm demo:redeliver [messageId]` |
 | Escenario de carga y su invariante | `pnpm load:hold` |
 | E2E (con la pila arriba) | `pnpm test:e2e` |
 

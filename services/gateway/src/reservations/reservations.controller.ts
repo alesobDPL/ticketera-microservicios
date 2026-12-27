@@ -5,7 +5,6 @@ import {
   Get,
   Headers,
   HttpCode,
-  HttpException,
   Param,
   Post,
   Query,
@@ -13,7 +12,6 @@ import {
 } from '@nestjs/common';
 import {
   CreateHoldRequestSchema,
-  ERROR_CODES,
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKeySchema,
   InternalCreateHoldRequestSchema,
@@ -27,22 +25,11 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { RequireSessionGuard } from '../auth/require-session.guard';
 import type { SessionUser } from '../auth/session.service';
 import { UsersRepository } from '../auth/users.repository';
-import {
-  CatalogUnavailableError,
-  EventosClient,
-} from '../catalog/eventos.client';
+import { EventosClient } from '../catalog/eventos.client';
 import { DemoFaultReader } from '../demo/demo-fault.reader';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
-import {
-  ReservasClient,
-  ReservasResponseError,
-  ReservasUnavailableError,
-} from './reservas.client';
-
-function reservationError(code: keyof typeof ERROR_CODES): HttpException {
-  const { status, message } = ERROR_CODES[code];
-  return new HttpException({ error: { code, message } }, status);
-}
+import { ReservasClient } from './reservas.client';
+import { proxyReservas, reservationError } from './reservas-proxy';
 
 @Controller('reservations')
 @UseGuards(RequireSessionGuard)
@@ -66,8 +53,9 @@ export class ReservationsController {
     if (!request.success) throw reservationError('invalid_request');
 
     const { eventId, seatIds } = request.data;
-    const detail = await this.proxy(
+    const detail = await proxyReservas(
       this.eventos.getEventDetail(eventId, correlationId, session.id),
+      this.logger,
     );
     if (!detail) throw reservationError('event_not_found');
     const catalogSeats = new Set(detail.seats.map(({ seatId }) => seatId));
@@ -84,11 +72,12 @@ export class ReservationsController {
       buyer,
       event: detail.event,
     });
-    return this.proxy(
+    return proxyReservas(
       this.reservas.createHold(internalRequest, {
         correlationId,
         userId: session.id,
       }),
+      this.logger,
     );
   }
 
@@ -109,11 +98,12 @@ export class ReservationsController {
 
     const demoFault = await this.demoFault.read(session.id);
     const body = InternalPayRequestSchema.parse({ demoFault });
-    return this.proxy(
+    return proxyReservas(
       this.reservas.pay(id, idempotencyKey.data, body, {
         correlationId,
         userId: session.id,
       }),
+      this.logger,
     );
   }
 
@@ -126,11 +116,12 @@ export class ReservationsController {
   ): Promise<ReservationResponse> {
     const event = CreateHoldRequestSchema.shape.eventId.safeParse(eventId);
     if (!event.success) throw reservationError('invalid_request');
-    return this.proxy(
+    return proxyReservas(
       this.reservas.getActiveHold(event.data, {
         correlationId,
         userId: session.id,
       }),
+      this.logger,
     );
   }
 
@@ -143,8 +134,9 @@ export class ReservationsController {
   ): Promise<ReservationResponse> {
     if (!ReservationSchema.shape.id.safeParse(id).success)
       throw reservationError('invalid_request');
-    return this.proxy(
+    return proxyReservas(
       this.reservas.getReservation(id, { correlationId, userId: session.id }),
+      this.logger,
     );
   }
 
@@ -158,31 +150,9 @@ export class ReservationsController {
   ): Promise<void> {
     if (!ReservationSchema.shape.id.safeParse(id).success)
       throw reservationError('invalid_request');
-    return this.proxy(
+    return proxyReservas(
       this.reservas.releaseHold(id, { correlationId, userId: session.id }),
+      this.logger,
     );
-  }
-
-  private async proxy<T>(result: Promise<T>): Promise<T> {
-    try {
-      return await result;
-    } catch (error) {
-      if (error instanceof ReservasResponseError)
-        throw new HttpException(error.response, error.status);
-      if (error instanceof ReservasUnavailableError) {
-        this.logger.warn({ reason: error.reason }, error.message);
-        throw reservationError('reservations_unavailable');
-      }
-      if (error instanceof CatalogUnavailableError) {
-        this.logger.warn({ reason: error.reason }, error.message);
-        throw new HttpException(
-          {
-            error: { code: 'catalog_unavailable', message: error.message },
-          },
-          503,
-        );
-      }
-      throw error;
-    }
   }
 }

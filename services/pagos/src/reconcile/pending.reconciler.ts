@@ -1,6 +1,10 @@
 import type { OnModuleDestroy } from '@nestjs/common';
 import { MESSAGE_TYPES } from '@ticketera/contracts';
-import { buildEnvelope, writeOutbox } from '@ticketera/messaging';
+import {
+  buildEnvelope,
+  writeOutbox,
+  type DemoTelemetry,
+} from '@ticketera/messaging';
 import type { Logger } from 'pino';
 import type { ChargeExecutor } from '../charges/charge.executor';
 import type { ChargesRepository } from '../charges/charges.repository';
@@ -19,6 +23,7 @@ interface PendingReconcilerOptions {
   logger: Pick<Logger, 'info' | 'warn'>;
   intervalMs: number;
   staleAfterMs: number;
+  telemetry?: Pick<DemoTelemetry, 'trace'>;
 }
 
 export class PendingReconciler implements OnModuleDestroy {
@@ -61,7 +66,8 @@ export class PendingReconciler implements OnModuleDestroy {
   }
 
   private async reconcileCharges(): Promise<void> {
-    const { charges, executor, db, logger, staleAfterMs } = this.options;
+    const { charges, executor, db, logger, staleAfterMs, telemetry } =
+      this.options;
     const staleCharges = await charges.claimStale(staleAfterMs, BATCH_LIMIT);
 
     for (const charge of staleCharges) {
@@ -81,13 +87,15 @@ export class PendingReconciler implements OnModuleDestroy {
         const { result } = outcome;
         if (result.status !== 'rejected' || !result.voided) continue;
 
-        await db.transaction().execute(async (trx) => {
-          const definitive = await charges.finish(trx, {
+        const closed = await db.transaction().execute(async (trx) => {
+          const { result: definitive, closed } = await charges.finish(trx, {
             chargeId: charge.id,
             ...result,
           });
           // Los cobros ya cerrados solo necesitan registrar la anulación confirmada.
-          if (definitive.status !== 'rejected' || !definitive.voided) return;
+          if (definitive.status !== 'rejected' || !definitive.voided) {
+            return false;
+          }
 
           await writeOutbox(
             trx,
@@ -102,7 +110,18 @@ export class PendingReconciler implements OnModuleDestroy {
               },
             }),
           );
+          return closed;
         });
+        if (closed) {
+          telemetry?.trace({
+            step: 'pagos',
+            status: 'failed',
+            detail: 'Cobro anulado en la pasarela',
+            userId: charge.user_id,
+            reservationId: charge.reservation_id,
+            correlationId: charge.correlation_id,
+          });
+        }
       } catch (err) {
         logger.warn({ err, chargeId: charge.id }, 'Falló la reconciliación del cobro');
       }

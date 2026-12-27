@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatClp, formatEventDate } from '../lib/format';
 import { fetchEvent, fetchReservation } from '../lib/reservations';
+import { currentPaymentStep } from '../lib/saga';
 import { usePolling } from '../lib/use-polling';
+import { useDemoMode } from './DemoModeProvider';
 import { InlineError } from './InlineError';
 import { PaymentStatus } from './PaymentStatus';
 import { Skeleton } from './Skeleton';
@@ -35,6 +37,7 @@ function isUnauthorized(error: unknown) {
 
 export function PaymentPage({ reservationId }: { reservationId: string }) {
   const { push } = useRouter();
+  const { active: demoActive, traces, setActiveReservation } = useDemoMode();
   const next = `/reservations/${encodeURIComponent(encodeURIComponent(reservationId))}`;
   const [payment, setPayment] = useState<PaymentData>();
   const [initialComplete, setInitialComplete] = useState(false);
@@ -50,6 +53,13 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
     && reservation.refundStatus !== 'done'
     && Date.now() < new Date(reservation.expiresAt).getTime() + LATE_PAYMENT_WATCH_MS,
   );
+
+  const activeReservation = reservation?.status === 'HELD' || processing ? reservation : null;
+  // SSE es solo para la consola: sin modo demo, "Procesando" no muestra el paso.
+  const step = demoActive && processing ? currentPaymentStep(traces, reservation.id) : null;
+
+  useEffect(() => { setActiveReservation(activeReservation ?? null); }, [activeReservation, setActiveReservation]);
+  useEffect(() => () => setActiveReservation(null), [setActiveReservation]);
 
   const redirectIfUnauthorized = useCallback((error: unknown) => {
     if (!isUnauthorized(error)) return false;
@@ -118,7 +128,7 @@ export function PaymentPage({ reservationId }: { reservationId: string }) {
           {payment.reservation?.status === 'CONFIRMED' ? (
             <TicketsConfirmation reservation={payment.reservation} />
           ) : (
-            <PaymentStatus reservation={payment.reservation} delayed={processing && delayed} />
+            <PaymentStatus reservation={payment.reservation} delayed={processing && delayed} step={step} />
           )}
           {connection}
           {payment.reservation && payment.reservation.status !== 'CONFIRMED' && (

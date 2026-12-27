@@ -123,6 +123,15 @@ export class ReservasClient {
     );
   }
 
+  expire(id: string, context: ReservasRequestContext) {
+    return this.request(
+      `/reservations/${encodeURIComponent(id)}/expire`,
+      ReservationResponseSchema,
+      context,
+      { method: 'POST', errorStatuses: [400, 404, 409] },
+    );
+  }
+
   private async request<T>(
     path: string,
     schema: ZodType<T>,

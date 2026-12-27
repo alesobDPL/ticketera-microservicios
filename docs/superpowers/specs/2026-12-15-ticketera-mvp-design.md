@@ -188,8 +188,8 @@ flowchart LR
 | `payment.approved` | evento | `pagos` | `reservas` | `reservationId`, `chargeId` |
 | `payment.rejected` | evento | `pagos` | `reservas` | `reservationId`, `reason`: `gateway_error`, `timeout` o `circuit_open` |
 | `payment.refunded` | evento | `pagos` | `reservas` | `reservationId`, `refundId` |
-| `reservation.confirmed` | evento | `reservas` | `entradas-avisos` | `reservationId`, comprador (nombre y correo), evento (nombre y fecha), asientos con etiqueta, total |
-| `reservation.demo_expired` | evento | `reservas` | `entradas-avisos` | `reservationId` |
+| `reservation.confirmed` | evento | `reservas` | `entradas-avisos` | `reservationId`, comprador (nombre y correo), evento (nombre y fecha), asientos con etiqueta, total, `userId` opcional (solo para las trazas del modo demo; aprobado 2026-12-24) |
+| `reservation.demo_expired` | evento | `reservas` | `entradas-avisos` | `reservationId`, `userId` opcional (solo para las trazas del modo demo; aprobado 2026-12-24) |
 | `reservation.cancelled` / `reservation.expired` | evento | `reservas` | — (traza y extensiones futuras) | `reservationId`, `reason` |
 | `trace` / `heartbeat` | traza | todos | `gateway` | Ver [sección 10](#10-observabilidad-y-medición) |
 

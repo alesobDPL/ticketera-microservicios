@@ -12,6 +12,7 @@ const configSchema = z.object({
     .transform((value) => value === 'true'),
   SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
   PAYMENT_WINDOW_SECONDS: z.coerce.number().int().positive().default(120),
+  GUEST_PURCHASE_TTL_MIN: z.coerce.number().int().min(0).default(30),
   OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(500),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
   OUTBOX_RELAY_ENABLED: z

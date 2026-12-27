@@ -52,4 +52,15 @@ describe('Configuración de la pasarela simulada', () => {
   it('rechaza un nivel de log inválido', () => {
     expect(() => readConfig({ LOG_LEVEL: 'invalid' })).toThrow('LOG_LEVEL');
   });
+
+  it('arranca sin RABBITMQ_URL y la lee cuando está', () => {
+    expect(readConfig({}).RABBITMQ_URL).toBeUndefined();
+    expect(
+      readConfig({ RABBITMQ_URL: 'amqp://localhost:5672' }).RABBITMQ_URL,
+    ).toBe('amqp://localhost:5672');
+  });
+
+  it('rechaza una RABBITMQ_URL vacía', () => {
+    expect(() => readConfig({ RABBITMQ_URL: '' })).toThrow('RABBITMQ_URL');
+  });
 });

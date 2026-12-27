@@ -39,6 +39,9 @@ export interface Database extends MessagingDatabase {
      * misma fila (ver NotificationDispatcher.claim).
      */
     next_attempt_at: Date | null;
+    /** Comprador y correlación de la compra, para las trazas de demo. */
+    user_id: string | null;
+    correlation_id: string | null;
   };
 }
 

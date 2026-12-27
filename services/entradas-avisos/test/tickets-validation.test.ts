@@ -8,6 +8,7 @@ import { LoggerModule } from 'nestjs-pino';
 import request from 'supertest';
 import { ENTRADAS_CONFIG, readConfig } from '../src/config';
 import { EmailPreviewController } from '../src/tickets/email-preview.controller';
+import { signTicket } from '../src/tickets/ticket-code';
 import { TicketsController } from '../src/tickets/tickets.controller';
 import { TicketsRepository } from '../src/tickets/tickets.repository';
 
@@ -111,6 +112,23 @@ describe('Validación de id y debugPaths en entradas-avisos (CA3/CA4/CA6)', () =
 
     expect(response.body.error.code).toBe('invalid_request');
     expect(mockRepo.findByIdAndOwner).not.toHaveBeenCalled();
+  });
+
+  it('POST /tickets/:id/verify responde demo_expired si la demo vence en medio (N6)', async () => {
+    const id = randomUUID();
+    const row = { id, used_at: null, demo_expired: false };
+    mockRepo.findByIdAndOwner
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce({ ...row, demo_expired: true });
+    mockRepo.markUsed.mockResolvedValue(undefined);
+
+    const response = await request(app.getHttpServer())
+      .post(`/tickets/${id}/verify`)
+      .set(INTERNAL_USER_EMAIL_HEADER, ownerEmail)
+      .send({ qrPayload: signTicket(TICKET_HMAC_SECRET, id).qrPayload })
+      .expect(200);
+
+    expect(response.body).toEqual({ result: 'demo_expired', usedAt: null });
   });
 
   it('GET /reservations/:id/email con un id sin forma de UUID da 400 invalid_request, no 500 (CA4)', async () => {

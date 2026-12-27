@@ -88,6 +88,18 @@ export const ERROR_CODES = {
     status: 503,
     message: 'No pudimos cargar tus entradas. Prueba de nuevo.',
   },
+  reservation_not_expirable: {
+    status: 409,
+    message: 'Esta reserva ya no se puede vencer.',
+  },
+  demo_stream_limit: {
+    status: 429,
+    message: 'Tienes demasiadas consolas abiertas. Cierra una pestaña.',
+  },
+  demo_unavailable: {
+    status: 503,
+    message: 'El modo demo no está disponible. Prueba de nuevo.',
+  },
 } as const;
 
 export type Availability = z.infer<typeof AvailabilitySchema>;

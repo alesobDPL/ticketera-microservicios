@@ -110,6 +110,17 @@ export class ReservationsController {
     );
   }
 
+  @Post(':id/expire')
+  @HttpCode(200)
+  expireNow(
+    @Headers(INTERNAL_USER_HEADER) header: unknown,
+    @Param('id') id: string,
+  ) {
+    return respond(() =>
+      this.reservations.expireNow(requireUser(header), requireLookupId(id)),
+    );
+  }
+
   @Post(':id/pay')
   @HttpCode(202)
   pay(

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { createAmqpConnection } from '@ticketera/messaging';
+import { createAmqpConnection, type DemoTelemetry } from '@ticketera/messaging';
 import { createLoggerParams } from '@ticketera/observability';
 import type { AmqpConnectionManager } from 'amqp-connection-manager';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
@@ -25,6 +25,8 @@ import { ReservationsService } from './reservations/reservations.service';
 import { AvailabilityCache } from './seats/availability.cache';
 import { SeatStatesController } from './seats/seat-states.controller';
 import { SeatsRepository } from './seats/seats.repository';
+import { createReservasTelemetry, DEMO_TELEMETRY } from './telemetry';
+import { DemoExpirySweeper } from './sweep/demo-expiry.sweeper';
 import { ExpirySweeper } from './sweep/expiry.sweeper';
 
 @Module({
@@ -80,24 +82,51 @@ export class AppModule {
               : null,
         },
         {
+          provide: DEMO_TELEMETRY,
+          inject: [
+            AMQP_CONNECTION,
+            PinoLogger,
+            PostgresHealthIndicator,
+            RedisHealthIndicator,
+            RabbitmqHealthIndicator,
+          ],
+          useFactory: (
+            connection: AmqpConnectionManager | null,
+            logger: PinoLogger,
+            postgres: PostgresHealthIndicator,
+            redis: RedisHealthIndicator,
+            rabbitmq: RabbitmqHealthIndicator,
+          ) =>
+            createReservasTelemetry({
+              connection,
+              logger: logger.logger,
+              postgres,
+              redis,
+              rabbitmq,
+            }),
+        },
+        {
           provide: PaymentResultHandler,
           inject: [
             ReservationsRepository,
             SeatsRepository,
             AvailabilityCache,
             PinoLogger,
+            DEMO_TELEMETRY,
           ],
           useFactory: (
             reservations: ReservationsRepository,
             seats: SeatsRepository,
             availability: AvailabilityCache,
             logger: PinoLogger,
+            telemetry: DemoTelemetry,
           ) =>
             new PaymentResultHandler(
               reservations,
               seats,
               availability,
               logger.logger,
+              telemetry,
             ),
         },
         {
@@ -124,12 +153,24 @@ export class AppModule {
         },
         {
           provide: ExpirySweeper,
-          inject: [ReservasDatabase, REDIS, AvailabilityCache],
+          inject: [ReservasDatabase, REDIS, AvailabilityCache, DEMO_TELEMETRY],
           useFactory: (
             db: ReservasDatabase,
             redis: ReservasRedis,
             availability: AvailabilityCache,
-          ) => new ExpirySweeper(config, db, redis, availability),
+            telemetry: DemoTelemetry,
+          ) => new ExpirySweeper(config, db, redis, availability, telemetry),
+        },
+        {
+          provide: DemoExpirySweeper,
+          inject: [ReservasDatabase, REDIS, AvailabilityCache, DEMO_TELEMETRY],
+          useFactory: (
+            db: ReservasDatabase,
+            redis: ReservasRedis,
+            availability: AvailabilityCache,
+            telemetry: DemoTelemetry,
+          ) =>
+            new DemoExpirySweeper(config, db, redis, availability, telemetry),
         },
       ],
     };

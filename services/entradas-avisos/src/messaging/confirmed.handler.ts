@@ -69,6 +69,8 @@ export class ConfirmedHandler {
         subject: email.subject,
         body_text: email.text,
         body_html: email.html,
+        user_id: envelope.payload.userId ?? null,
+        correlation_id: envelope.correlationId,
       })
       .onConflict((oc) => oc.column('reservation_id').doNothing())
       .execute();

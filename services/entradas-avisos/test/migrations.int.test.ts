@@ -3,9 +3,10 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { EntradasDatabase } from '../src/db/database';
 import { migrateDatabase } from '../src/db/migrate';
+import * as notificationTrace from '../src/db/migrations/0003_notification_trace';
 
 jest.setTimeout(120_000);
 
@@ -90,6 +91,8 @@ describe('Migraciones de entradas y avisos', () => {
       created_at: expect.any(Date),
       sent_at: null,
       next_attempt_at: null,
+      user_id: null,
+      correlation_id: null,
     });
     await expect(
       db
@@ -154,5 +157,36 @@ describe('Migraciones de entradas y avisos', () => {
       .returningAll()
       .executeTakeFirstOrThrow();
     expect(updated.next_attempt_at).toEqual(new Date('2030-01-01T00:00:00.000Z'));
+  });
+
+  it('la 0003 corre sobre notificaciones existentes y su down la revierte', async () => {
+    const schema = db as unknown as Kysely<unknown>;
+    const columns = async () => (await sql<{ column_name: string; data_type: string; is_nullable: string }>`
+      select column_name, data_type, is_nullable from information_schema.columns
+      where table_name = 'notifications' and column_name in ('user_id', 'correlation_id')
+      order by column_name
+    `.execute(db)).rows;
+    const added = [
+      { column_name: 'correlation_id', data_type: 'uuid', is_nullable: 'YES' },
+      { column_name: 'user_id', data_type: 'uuid', is_nullable: 'YES' },
+    ];
+
+    // Vuelve al esquema anterior a la 0003 y deja una notificación previa.
+    await notificationTrace.down(schema);
+    expect(await columns()).toEqual([]);
+    const email = notification();
+    await db.insertInto('notifications').values(email).execute();
+    const stored = () => db.selectFrom('notifications').selectAll()
+      .where('id', '=', email.id).executeTakeFirstOrThrow();
+
+    await notificationTrace.up(schema);
+    expect(await columns()).toEqual(added);
+    await expect(stored()).resolves.toMatchObject({ user_id: null, correlation_id: null });
+
+    await notificationTrace.down(schema);
+    expect(await columns()).toEqual([]);
+    await expect(stored()).resolves.toMatchObject({ recipient: email.recipient });
+
+    await notificationTrace.up(schema);
   });
 });
