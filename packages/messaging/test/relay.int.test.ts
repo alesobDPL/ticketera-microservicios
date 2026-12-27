@@ -291,7 +291,8 @@ describe('Relé del outbox', () => {
       expect(log).toHaveBeenCalledWith(expect.stringContaining('"level":40'));
     } finally {
       await Promise.all([
-        connection.connect({ timeout: 90_000 }),
+        // Cubre la reconexión con esperas de hasta 30 s más el arranque del broker.
+        connection.connect({ timeout: 180_000 }),
         container.start(broker),
       ]);
     }
@@ -311,7 +312,8 @@ describe('Relé del outbox', () => {
       expect(JSON.parse(message.content.toString())).toEqual(envelope);
       expect(await channel.get(queue, { noAck: true })).toBe(false);
     });
-  });
+    // Reiniciar el broker suma su arranque y esperas de reconexión de hasta 30 s.
+  }, 300_000);
 
   it('publica una sola copia cuando se pide otra vuelta del mismo relé durante la publicación', async () => {
     const envelope = await addMessage();

@@ -243,7 +243,8 @@ describe('Telemetría demo', () => {
       })).not.toThrow();
     } finally {
       await Promise.all([
-        connection.connect({ timeout: 90_000 }),
+        // Cubre la reconexión con esperas de hasta 30 s más el arranque del broker.
+        connection.connect({ timeout: 180_000 }),
         container.start(broker),
       ]);
     }
@@ -260,7 +261,8 @@ describe('Telemetría demo', () => {
 
     expect(consumer.received.some((message) => message.kind === 'trace'
       && message.correlationId === duringOutageId)).toBe(false);
-  });
+    // Reiniciar el broker suma su arranque y esperas de reconexión de hasta 30 s.
+  }, 300_000);
 
   it('trace() no falla aunque no haya ningún consumidor presente', () => {
     const telemetry = makeTelemetry();
