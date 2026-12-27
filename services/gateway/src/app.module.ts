@@ -7,8 +7,12 @@ import {
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TerminusModule } from '@nestjs/terminus';
-import { createLoggerParams } from '@ticketera/observability';
-import { LoggerModule } from 'nestjs-pino';
+import {
+  createLoggerParams,
+  createServiceMetrics,
+  SERVICE_METRICS,
+} from '@ticketera/observability';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import { AuthController } from './auth/auth.controller';
 import { MeController } from './auth/me.controller';
 import { RequireSessionGuard } from './auth/require-session.guard';
@@ -90,6 +94,17 @@ export class AppModule implements NestModule {
       ],
       providers: [
         { provide: GATEWAY_CONFIG, useValue: config },
+        {
+          provide: SERVICE_METRICS,
+          useFactory: (logger: PinoLogger) =>
+            createServiceMetrics({
+              service: 'gateway',
+              // Un stream de minutos falsearía la latencia.
+              ignoreRoutes: ['/demo/stream'],
+              logger: logger.logger,
+            }),
+          inject: [PinoLogger],
+        },
         {
           provide: GatewayDatabase,
           useFactory: () => new GatewayDatabase(config.DATABASE_URL),

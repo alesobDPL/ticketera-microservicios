@@ -68,6 +68,17 @@ function readCredentials() {
   return existsSync(resolve(root, '.env')) ? read('.env') : read('.env.example');
 }
 
+/** Las pruebas repiten pagos con falla del mismo usuario antes de que pase la espera de gateway. */
+function clearFaultCooldown(...sessions: Session[]) {
+  const keys = sessions.map(({ id }) => `demo:fault-charge:${id}`);
+  const result = spawnSync('docker', [
+    'compose', ...composeEnvArgs, 'exec', '-T', 'redis', 'redis-cli', 'DEL', ...keys,
+  ], { cwd: root, timeout: 30_000, encoding: 'utf8' });
+  if (result.error || result.status !== 0) {
+    throw new Error(`Falló el borrado en Redis (${result.error?.message ?? result.status}).`);
+  }
+}
+
 async function clearFault(context: BrowserContext) {
   await expect(await context.request.post('/api/demo/faults', { data: { mode: 'none' } })).toBeOK();
 }
@@ -225,6 +236,10 @@ async function closeCircuit(page: Page) {
 test.beforeAll(async ({ browser }) => {
   buyer = await login(browser, 'bruno@demo.local', 'FIXED_USER_2_PASSWORD');
   other = await login(browser, 'ana@demo.local', 'FIXED_USER_1_PASSWORD');
+});
+
+test.beforeEach(() => {
+  clearFaultCooldown(buyer, other);
 });
 
 // eslint-disable-next-line no-empty-pattern

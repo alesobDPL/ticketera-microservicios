@@ -314,9 +314,20 @@ async function createHold(user) {
 }
 
 async function pay(id, user) {
-  const reservation = readReservation(await readJson(await request(`/reservations/${id}/pay`, {
-    method: 'POST', status: 202, cookie: user.cookie, headers: { 'idempotency-key': randomUUID() },
-  })));
+  const headers = { 'idempotency-key': randomUUID() };
+  const send = (status) => request(`/reservations/${id}/pay`, {
+    method: 'POST', status, cookie: user.cookie, headers,
+  });
+  let response = await send([202, 429]);
+  if (response.status === 429) {
+    // Con una falla activa, gateway acepta un cobro cada 30 s por comprador.
+    const seconds = Number(response.headers.get('retry-after')) || 30;
+    await response.body?.cancel();
+    console.log(`Enfriamiento de cobros con falla: se espera ${seconds + 1} s.`);
+    await delay((seconds + 1) * 1000);
+    response = await send(202);
+  }
+  const reservation = readReservation(await readJson(response));
   if (reservation.status !== 'PAYMENT_PENDING') {
     throw new CheckFailure(`El pago no dejó la reserva en PAYMENT_PENDING sino en ${reservation.status}.`);
   }

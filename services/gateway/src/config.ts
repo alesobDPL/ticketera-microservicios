@@ -52,6 +52,14 @@ const configSchema = z
     RATE_LIMIT_WRITE: rateLimit.default('30/60'),
     RATE_LIMIT_READ: rateLimit.default('300/60'),
     RATE_LIMIT_DEMO: rateLimit.default('10/60'),
+    // Espera entre cobros con falla de un mismo comprador; 0 la apaga.
+    DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: z.coerce
+      .number()
+      .int()
+      .nonnegative()
+      .max(2_147_483_647)
+      .default(30),
+    METRICS_PORT: z.coerce.number().int().min(1).max(65535).default(9464),
   })
   .superRefine((config, context) => {
     const requiredPasswords: Array<
