@@ -19,8 +19,15 @@ const MAX_STREAMS_PER_USER = 3;
 
 export class DemoStreamLimitError extends Error {
   constructor() {
-    super('El usuario ya tiene el máximo de streams abiertos');
+    super('El usuario o su IP ya tienen el máximo de streams abiertos');
     this.name = 'DemoStreamLimitError';
+  }
+}
+
+export class DemoHubCapacityError extends Error {
+  constructor() {
+    super('El hub demo ya tiene el máximo de streams abiertos');
+    this.name = 'DemoHubCapacityError';
   }
 }
 
@@ -41,6 +48,11 @@ interface Instance {
 interface StoredTrace {
   trace: DemoTrace;
   receivedAt: number;
+}
+
+export interface DemoSubscription {
+  userId: string;
+  ip: string;
 }
 
 interface Subscriber {
@@ -66,6 +78,10 @@ export class DemoHub {
   private readonly instances = new Map<ServiceName, Map<string, Instance>>();
   private readonly traces = new Map<string, StoredTrace[]>();
   private readonly subscribers = new Map<string, Set<Subscriber>>();
+  private readonly streamsByIp = new Map<string, number>();
+  private readonly maxStreams: number;
+  private readonly maxStreamsPerIp: number;
+  private streamCount = 0;
   private connectedAt: number | null = null;
   private self: DemoServiceStatus['health'] = 'unknown';
   private closed = false;
@@ -73,9 +89,18 @@ export class DemoHub {
   constructor({
     now = Date.now,
     staleAfterMs = DEFAULT_STALE_AFTER_MS,
-  }: { now?: () => number; staleAfterMs?: number } = {}) {
+    maxStreams,
+    maxStreamsPerIp,
+  }: {
+    now?: () => number;
+    staleAfterMs?: number;
+    maxStreams: number;
+    maxStreamsPerIp: number;
+  }) {
     this.now = now;
     this.staleAfterMs = staleAfterMs;
+    this.maxStreams = maxStreams;
+    this.maxStreamsPerIp = maxStreamsPerIp;
   }
 
   accept(message: Trace | Heartbeat): void {
@@ -131,16 +156,23 @@ export class DemoHub {
   }
 
   subscribe(
-    userId: string,
+    { userId, ip }: DemoSubscription,
     send: (event: DemoStreamEvent) => void,
   ): () => void {
     if (this.closed) throw new DemoHubClosedError();
     const subscribers = this.subscribers.get(userId) ?? new Set<Subscriber>();
-    if (subscribers.size >= MAX_STREAMS_PER_USER)
+    const fromIp = this.streamsByIp.get(ip) ?? 0;
+    if (
+      subscribers.size >= MAX_STREAMS_PER_USER ||
+      fromIp >= this.maxStreamsPerIp
+    )
       throw new DemoStreamLimitError();
+    if (this.streamCount >= this.maxStreams) throw new DemoHubCapacityError();
     const subscriber = { send };
     subscribers.add(subscriber);
     this.subscribers.set(userId, subscribers);
+    this.streamsByIp.set(ip, fromIp + 1);
+    this.streamCount += 1;
 
     this.forgetOldTraces();
     for (const { trace } of this.traces.get(userId) ?? [])
@@ -148,8 +180,12 @@ export class DemoHub {
 
     return () => {
       const current = this.subscribers.get(userId);
-      if (current?.delete(subscriber) && current.size === 0)
-        this.subscribers.delete(userId);
+      if (!current?.delete(subscriber)) return;
+      if (current.size === 0) this.subscribers.delete(userId);
+      this.streamCount -= 1;
+      const rest = this.streamsByIp.get(ip)! - 1;
+      if (rest === 0) this.streamsByIp.delete(ip);
+      else this.streamsByIp.set(ip, rest);
     };
   }
 
@@ -160,6 +196,8 @@ export class DemoHub {
   close(): void {
     this.closed = true;
     this.subscribers.clear();
+    this.streamsByIp.clear();
+    this.streamCount = 0;
     this.traces.clear();
   }
 
