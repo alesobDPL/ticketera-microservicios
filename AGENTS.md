@@ -36,7 +36,7 @@ Tu último mensaje es solo el JSON de entrega (el esquema lo envía Claude): com
 
 ## Comandos
 
-Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2 y 2026-12-24 con el de F6. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
+Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2, 2026-12-24 con el de F6 y 2026-12-27 con el de F7. Las pruebas `*.int.test.ts` necesitan Docker; `pnpm test` corre solo las unitarias.
 
 | Acción | Comando |
 | --- | --- |
@@ -52,5 +52,10 @@ Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2 y 2
 | Reentregar un mensaje (sin argumento, lista los últimos 10) | `pnpm demo:redeliver [messageId]` |
 | Escenario de carga y su invariante | `pnpm load:hold` |
 | E2E (con la pila arriba) | `pnpm test:e2e` |
+| Comprobación de F7 (réplicas, métricas y cobros con falla) | `pnpm smoke:f7` |
+| Carga «se abrió la venta», con informe en `load/k6/out/` | `pnpm load:sale` |
+| Levantar y configurar Uptime Kuma (con la pila arriba) | `pnpm kuma:setup` |
+| Comprobar que Kuma marca un servicio caído | `pnpm smoke:kuma` |
+| Bajar la pila con Kuma (agregar `-v` solo en proyectos de prueba: borra las bases) | `docker compose --profile ops down` |
 
 <!-- integrar-lote.ps1 ejecuta el comando de "Pruebas (todas)", escrito entre comillas invertidas, si no recibe -Prueba. -->
