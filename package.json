@@ -24,7 +24,8 @@
     "kuma:setup": "node scripts/kuma-setup.mjs",
     "load:hold": "node scripts/load-hold.mjs",
     "load:sale": "node scripts/load-sale.mjs",
-    "demo:redeliver": "node scripts/demo-redeliver.mjs"
+    "demo:redeliver": "node scripts/demo-redeliver.mjs",
+    "demo:video": "node scripts/demo-video.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -56,6 +56,7 @@ Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2, 20
 | Carga «se abrió la venta», con informe en `load/k6/out/` | `pnpm load:sale` |
 | Levantar y configurar Uptime Kuma (con la pila arriba) | `pnpm kuma:setup` |
 | Comprobar que Kuma marca un servicio caído | `pnpm smoke:kuma` |
+| Regrabar los GIF del README en `apps/web/.next/playwright-video/` (pila arriba y `ffmpeg`) | `pnpm demo:video` |
 | Bajar la pila con Kuma (agregar `-v` solo en proyectos de prueba: borra las bases) | `docker compose --profile ops down` |
 
 <!-- integrar-lote.ps1 ejecuta el comando de "Pruebas (todas)", escrito entre comillas invertidas, si no recibe -Prueba. -->

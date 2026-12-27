@@ -248,7 +248,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | Concurrencia de asientos (`SELECT … FOR UPDATE`, `READ COMMITTED`, bloqueo en orden) | `reservas` | Dos navegadores, o k6, piden el mismo asiento | botón (dos pestañas) y terminal (k6) | Uno retiene y el otro recibe "ese asiento ya no está disponible" |
 | Retención con vencimiento | `reservas` | "Vencer reserva ya", o esperar 10 min | botón | Los asientos se liberan en ambos navegadores |
-| Idempotencia del pago | `gateway` → `reservas` (`Idempotency-Key`), `pagos` (un cobro por reserva), pasarela (clave por cobro) | Doble clic en "Pagar" | botón | Un solo cobro; el segundo pedido recibe el mismo estado |
+| Idempotencia del pago | `gateway` → `reservas` (`Idempotency-Key`), `pagos` (un cobro por reserva), pasarela (clave por cobro) | Repetir el pedido `pay` con la misma clave (F12, «Copiar como fetch»). Corregido en F8: el doble clic no lo repite, porque el botón se bloquea | navegador | Un solo cobro; el segundo pedido recibe el mismo estado |
 | Consumidor idempotente | `reservas`, `pagos`, `entradas-avisos` | `pnpm demo:redeliver <messageId>` reentrega un mensaje | terminal | Se procesa una vez y el duplicado queda en el log |
 | Outbox transaccional | `reservas`, `pagos` | Detener RabbitMQ durante una compra y reiniciarlo | terminal | El mensaje queda pendiente y sale al volver |
 | Timeout + reintentos con backoff y jitter | `pagos` → pasarela | "Lentitud" | botón | Intento 1 y 2 con timeout, intento 3 aprobado, con las esperas visibles |
