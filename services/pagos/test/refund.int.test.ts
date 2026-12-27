@@ -28,9 +28,9 @@ import {
 import { assertTopology, buildEnvelope } from '@ticketera/messaging';
 import { createApp as createPasarelaApp } from '../../pasarela-simulada/src/main';
 import { ChargesStore } from '../../pasarela-simulada/src/charges/charges.store';
-import { CIRCUIT_BREAKER } from '../src/app.module';
+import { CIRCUIT_BREAKERS } from '../src/app.module';
 import { ChargesRepository } from '../src/charges/charges.repository';
-import type { CircuitBreaker } from '../src/charges/circuit-breaker';
+import type { CircuitLanes } from '../src/charges/circuit-lanes';
 import { PasarelaClient } from '../src/charges/pasarela.client';
 import { readConfig } from '../src/config';
 import { PagosDatabase } from '../src/db/database';
@@ -340,7 +340,7 @@ describe('Reembolso de pagos (payments.refund)', () => {
   it('se completa aunque el circuito de cobros esté abierto por otro cobro con demoFault=fail (CA3)', async () => {
     await startPasarela({});
     await start({ CIRCUIT_FAILURE_THRESHOLD: '4', CHARGE_RETRY_BASE_DELAY_MS: '10' });
-    const breaker = app!.get<CircuitBreaker>(CIRCUIT_BREAKER);
+    const breaker = app!.get<CircuitLanes>(CIRCUIT_BREAKERS).demo;
 
     // Agota los intentos de un cobro con falla simulada: abre el circuito.
     await publish(chargeCommand('fail'));

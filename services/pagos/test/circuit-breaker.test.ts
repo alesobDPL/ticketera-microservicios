@@ -204,4 +204,86 @@ describe('Circuit breaker', () => {
     expect(breaker.state()).toBe('closed');
     expect(onStateChange).toHaveBeenCalledTimes(3);
   });
+
+  it('sin resetMs sigue semiabierto hasta que alguien lo pruebe', () => {
+    openCircuit();
+    time = 600_000;
+    expect(breaker.observedState()).toBe('half_open');
+  });
+
+  describe('con cierre automático (resetMs)', () => {
+    const changes: string[] = [];
+
+    beforeEach(() => {
+      changes.length = 0;
+      breaker = new CircuitBreaker({
+        openMs: 15_000,
+        resetMs: 60_000,
+        now: () => time,
+        logger,
+        onStateChange: (state) => changes.push(state),
+      });
+    });
+
+    it('se cierra solo 60 s después de abrirse si nadie lo prueba', () => {
+      openCircuit();
+      time = 15_000;
+      expect(breaker.observedState()).toBe('half_open');
+      time = 59_999;
+      expect(breaker.observedState()).toBe('half_open');
+      time = 60_000;
+      expect(breaker.observedState()).toBe('closed');
+      expect(breaker.tryAcquire()).toBe(true);
+      expect(breaker.state()).toBe('closed');
+      // Ya no es una prueba única: deja pasar al siguiente.
+      expect(breaker.tryAcquire()).toBe(true);
+      expect(changes).toEqual(['open', 'closed']);
+    });
+
+    it('tras cerrarse solo hacen falta otras 4 fallas para abrir', () => {
+      openCircuit();
+      time = 60_000;
+      expect(breaker.tryAcquire()).toBe(true);
+      for (let i = 0; i < 3; i++) breaker.recordFailure();
+      expect(breaker.state()).toBe('closed');
+      breaker.recordFailure();
+      expect(breaker.state()).toBe('open');
+    });
+
+    it('una prueba fallida vuelve a abrir y cuenta los 60 s desde ahí', () => {
+      openCircuit();
+      time = 20_000;
+      expect(breaker.tryAcquire()).toBe(true);
+      breaker.recordFailure();
+      time = 60_000;
+      expect(breaker.observedState()).toBe('half_open');
+      time = 79_999;
+      expect(breaker.observedState()).toBe('half_open');
+      time = 80_000;
+      expect(breaker.observedState()).toBe('closed');
+      expect(breaker.tryAcquire()).toBe(true);
+      expect(breaker.state()).toBe('closed');
+    });
+
+    it('no se cierra solo mientras hay una prueba en curso', () => {
+      openCircuit();
+      time = 55_000;
+      expect(breaker.tryAcquire()).toBe(true);
+      time = 60_000;
+      expect(breaker.observedState()).toBe('half_open');
+      expect(breaker.tryAcquire()).toBe(false);
+      breaker.recordFailure();
+      expect(breaker.state()).toBe('open');
+    });
+
+    it('se cierra solo si la prueba quedó sin resultado', () => {
+      openCircuit();
+      time = 20_000;
+      expect(breaker.tryAcquire()).toBe(true);
+      time = 60_000;
+      expect(breaker.observedState()).toBe('closed');
+      expect(breaker.tryAcquire()).toBe(true);
+      expect(breaker.state()).toBe('closed');
+    });
+  });
 });

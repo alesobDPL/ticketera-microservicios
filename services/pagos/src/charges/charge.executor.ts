@@ -5,7 +5,7 @@ import {
 } from '@ticketera/contracts';
 import type { DemoTelemetry } from '@ticketera/messaging';
 import type { Logger } from 'pino';
-import { CircuitBreaker } from './circuit-breaker';
+import { laneOf, type CircuitLanes } from './circuit-lanes';
 import { finalResult, type Charge, type ChargesRepository } from './charges.repository';
 import { classifyAuxResponse, type DefinitiveResult } from './classify';
 import type { PasarelaClient } from './pasarela.client';
@@ -26,7 +26,7 @@ export class ChargeExecutor {
   constructor(
     private readonly charges: ChargesRepository,
     private readonly pasarela: PasarelaClient,
-    private readonly breaker: CircuitBreaker,
+    private readonly breakers: CircuitLanes,
     private readonly logger: Pick<Logger, 'info' | 'warn'>,
     private readonly retryBaseMs: number,
     private readonly sleep: Sleep = defaultSleep,
@@ -43,9 +43,10 @@ export class ChargeExecutor {
       return this.voidAndReject(charge, 'timeout', correlationId);
     }
 
+    const breaker = this.breakers[laneOf(command.payload.demoFault)];
     let uncertain = false;
     for (let attempt = 1; attempt <= CHARGE_MAX_ATTEMPTS; attempt += 1) {
-      if (!this.breaker.tryAcquire()) {
+      if (!breaker.tryAcquire()) {
         return uncertain
           ? this.voidAndReject(charge, 'circuit_open', correlationId)
           : { kind: 'final', result: rejected('circuit_open') };
@@ -58,9 +59,9 @@ export class ChargeExecutor {
         correlationId,
       );
       if (classification.kind === 'approved' || classification.kind === 'declined') {
-        this.breaker.recordSuccess();
+        breaker.recordSuccess();
       } else {
-        this.breaker.recordFailure();
+        breaker.recordFailure();
       }
       await this.charges.recordAttempt(
         charge.id,
