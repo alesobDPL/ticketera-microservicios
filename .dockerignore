@@ -10,3 +10,4 @@ docs
 **/dist
 **/.env
 **/*.log
+load/k6/out
