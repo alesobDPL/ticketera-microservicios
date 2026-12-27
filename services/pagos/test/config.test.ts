@@ -17,6 +17,7 @@ describe('Configuración de pagos', () => {
     expect(readConfig(environment)).toEqual({
       ...environment,
       PORT: 4003,
+      METRICS_PORT: 9464,
       PASARELA_TIMEOUT_MS: 2000,
       OUTBOX_RELAY_INTERVAL_MS: 500,
       OUTBOX_MAX_ATTEMPTS: 10,
@@ -37,6 +38,7 @@ describe('Configuración de pagos', () => {
       readConfig({
         ...environment,
         PORT: '4103',
+        METRICS_PORT: '9564',
         PASARELA_TIMEOUT_MS: '800',
         OUTBOX_RELAY_INTERVAL_MS: '100',
         OUTBOX_MAX_ATTEMPTS: '5',
@@ -53,6 +55,7 @@ describe('Configuración de pagos', () => {
     ).toEqual({
       ...environment,
       PORT: 4103,
+      METRICS_PORT: 9564,
       PASARELA_TIMEOUT_MS: 800,
       OUTBOX_RELAY_INTERVAL_MS: 100,
       OUTBOX_MAX_ATTEMPTS: 5,
@@ -70,6 +73,9 @@ describe('Configuración de pagos', () => {
 
   it.each([
     ['PORT', '65536'],
+    ['METRICS_PORT', '0'],
+    ['METRICS_PORT', '65536'],
+    ['METRICS_PORT', '1.5'],
     ['DATABASE_URL', ' '],
     ['RABBITMQ_URL', ' '],
     ['PASARELA_URL', ' '],
