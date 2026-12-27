@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DemoStreamEventSchema, type DemoFaultState, type DemoState, type DemoTrace } from '@ticketera/contracts';
 
 const DEMO_STREAM_PATH = '/api/demo/stream';
@@ -22,6 +22,8 @@ type UseDemoStreamResult = {
   state: DemoState | null;
   traces: DemoTrace[];
   fault: DemoFaultState;
+  /** Aplica el estado de falla que devuelve la petición, salvo que el usuario cambie mientras tanto. */
+  updateFault: (request: () => Promise<DemoFaultState>) => Promise<void>;
 };
 
 const IDLE_FAULT: DemoFaultState = { mode: 'none', secondsLeft: 0 };
@@ -40,6 +42,18 @@ export function useDemoStream({ enabled, userId, onRepeatedFailure }: UseDemoStr
     setTraces([]);
     setFault(IDLE_FAULT);
   }
+
+  // Un objeto nuevo por cada cambio de usuario, también si luego vuelve el mismo.
+  const ownerRef = useRef<object>({});
+  useLayoutEffect(() => {
+    ownerRef.current = {};
+  }, [userId]);
+
+  const updateFault = useCallback(async (request: () => Promise<DemoFaultState>) => {
+    const owner = ownerRef.current;
+    const next = await request();
+    if (ownerRef.current === owner) setFault(next);
+  }, []);
 
   const onRepeatedFailureRef = useRef(onRepeatedFailure);
   useEffect(() => {
@@ -128,5 +142,5 @@ export function useDemoStream({ enabled, userId, onRepeatedFailure }: UseDemoStr
     };
   }, [enabled, userId]);
 
-  return { connection, state, traces, fault };
+  return { connection, state, traces, fault, updateFault };
 }

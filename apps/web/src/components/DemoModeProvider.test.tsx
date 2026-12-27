@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { SessionProvider, useSession } from './SessionProvider';
+import { DemoActions } from './DemoActions';
 import { DemoModeProvider, useDemoMode } from './DemoModeProvider';
 
 const STORAGE_KEY = 'ticketera.demo';
@@ -324,4 +325,71 @@ it('una reserva fijada mientras carga la sesión sigue activa cuando /api/me res
 
   expect(demoValue.hasSession).toBe(true);
   expect(demoValue.activeReservation?.id).toBe(RESERVATION.id);
+});
+
+function Actions() {
+  const demo = useDemoMode();
+  sessionValue = useSession();
+  demoValue = demo;
+  return (
+    <DemoActions fault={demo.fault} disabled={!demo.hasSession} canExpire={false}
+      onFault={demo.setFault} onExpire={demo.expireActive} />
+  );
+}
+
+async function renderActionsWithStreamDown(faultResponse: (mode: string) => Promise<unknown>) {
+  request.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/api/me') return { ok: true, status: 200, json: async () => ({ user: USER }) };
+    if (url === '/api/demo/faults') return faultResponse(JSON.parse(String(init?.body)).mode);
+    throw new Error(`fetch inesperado: ${url}`);
+  });
+  window.localStorage.setItem(STORAGE_KEY, 'true');
+
+  render(
+    <SessionProvider>
+      <DemoModeProvider>
+        <Actions />
+      </DemoModeProvider>
+    </SessionProvider>,
+  );
+  await act(async () => {});
+  act(() => FakeEventSource.instances[0]!.emitError());
+  expect(demoValue.connection).toBe('disconnected');
+}
+
+function faultOk(mode: string) {
+  const fault = { mode, secondsLeft: mode === 'none' ? 0 : 60 };
+  return { ok: true, status: 200, json: async () => ({ fault }) };
+}
+
+it('con el stream caído, el botón refleja la falla activada y quitada', async () => {
+  await renderActionsWithStreamDown(async (mode) => faultOk(mode));
+  const button = screen.getByRole('button', { name: 'Hacer fallar pagos' });
+
+  await act(async () => { button.click(); });
+  expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('Activa · 1:00')).toBeInTheDocument();
+
+  await act(async () => { button.click(); });
+  expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByText(/Activa/)).not.toBeInTheDocument();
+});
+
+it.each([
+  ['a null', null],
+  ['a otro usuario', OTHER_USER],
+])('un setFault pendiente no se aplica si el usuario cambia %s', async (_label, nextUser) => {
+  let resolveFault!: (response: unknown) => void;
+  await renderActionsWithStreamDown(() => new Promise((resolve) => { resolveFault = resolve; }));
+
+  let pending!: Promise<void>;
+  act(() => { pending = demoValue.setFault('fail'); });
+  await act(async () => { sessionValue.setUser(nextUser); });
+  await act(async () => {
+    resolveFault(faultOk('fail'));
+    await pending;
+  });
+
+  expect(demoValue.fault).toEqual({ mode: 'none', secondsLeft: 0 });
 });

@@ -32,6 +32,7 @@ import {
 import { readConfig } from '../src/config';
 import { ReservasDatabase } from '../src/db/database';
 import { createApp } from '../src/main';
+import { handleExpireFailure } from '../src/reservations/errors';
 import { ReservationsService } from '../src/reservations/reservations.service';
 
 jest.setTimeout(180_000);
@@ -335,6 +336,68 @@ describe('Vencer reserva ya (botón demo)', () => {
     expect((await reservation(id)).status).toBe('HELD');
     await assertInvariant();
   });
+
+  it.each([
+    ['de la reserva', 'F6'],
+    ['del asiento', 'F7'],
+  ])(
+    'con la fila %s bloqueada responde 503 sin cambios y al soltarla vence',
+    async (locked, seatId) => {
+      const { id, userId } = await holdSeat([seatId]);
+      const before = await reservation(id);
+
+      await db.transaction().execute(async (trx) => {
+        if (locked === 'de la reserva') {
+          await trx
+            .selectFrom('reservations')
+            .select('id')
+            .where('id', '=', id)
+            .forUpdate()
+            .execute();
+        } else {
+          await trx
+            .selectFrom('event_seats')
+            .select('seat_id')
+            .where('reservation_id', '=', id)
+            .forUpdate()
+            .execute();
+        }
+
+        await expireNow(id, userId).expect(503, {
+          error: {
+            code: 'reservations_unavailable',
+            message: ERROR_CODES.reservations_unavailable.message,
+          },
+        });
+      });
+
+      expect(await reservation(id)).toEqual(before);
+      expect(await seats([seatId])).toEqual([
+        { status: 'held', reservation_id: id },
+      ]);
+      expect(await outbox(id, MESSAGE_TYPES.RESERVATION_EXPIRED)).toHaveLength(
+        0,
+      );
+
+      const { body } = await expireNow(id, userId).expect(200);
+      expect(body.reservation).toMatchObject({ status: 'EXPIRED' });
+      expect(await seats([seatId])).toEqual([
+        { status: 'available', reservation_id: null },
+      ]);
+      await assertInvariant();
+    },
+  );
+
+  it.each(['55P03', '40P01'])(
+    'el error %s de PostgreSQL es reintentable; cualquier otro se propaga',
+    (code) => {
+      expect(() =>
+        handleExpireFailure(Object.assign(new Error('bloqueo'), { code })),
+      ).toThrow(ERROR_CODES.reservations_unavailable.message);
+      const other = Object.assign(new Error('otro'), { code: '57014' });
+      expect(() => handleExpireFailure(other)).toThrow(other);
+    },
+  );
 
   it(
     'vencer ya en paralelo con pay siempre termina EXPIRED (20 repeticiones)',

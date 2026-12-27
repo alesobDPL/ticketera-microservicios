@@ -15,7 +15,11 @@ import { readPaymentWindowSeconds } from '../config';
 import { ReservasDatabase } from '../db/database';
 import { AvailabilityCache } from '../seats/availability.cache';
 import { releaseSeats, SeatsRepository } from '../seats/seats.repository';
-import { handleHoldFailure, ReservationError } from './errors';
+import {
+  handleExpireFailure,
+  handleHoldFailure,
+  ReservationError,
+} from './errors';
 import { decidePay } from './pay-rules';
 import { ReservationsRepository } from './reservations.repository';
 import { expireReservation } from '../sweep/expire-reservation';
@@ -283,7 +287,8 @@ export class ReservationsService {
       .setIsolationLevel('read committed')
       .execute((trx) =>
         expireReservation(trx, { id, userId, ignoreDeadline: true }),
-      );
+      )
+      .catch(handleExpireFailure);
 
     switch (outcome.kind) {
       case 'not_found':

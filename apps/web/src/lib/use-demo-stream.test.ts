@@ -278,3 +278,38 @@ it('una caída y reconexión con el mismo usuario conserva trazas, state y fault
   expect(result.current.state).toEqual(SAMPLE_STATE);
   expect(result.current.fault).toEqual(SAMPLE_FAULT);
 });
+
+it('con el stream caído aplica el estado de falla que devuelve la petición', async () => {
+  const { result } = renderHook(() => useDemoStream({ enabled: true, userId: USER_ID, onRepeatedFailure: jest.fn() }));
+  act(() => FakeEventSource.instances[0]!.emitError());
+
+  await act(() => result.current.updateFault(async () => SAMPLE_FAULT));
+  expect(result.current.fault).toEqual(SAMPLE_FAULT);
+
+  await act(() => result.current.updateFault(async () => ({ mode: 'none', secondsLeft: 0 })));
+  expect(result.current.fault).toEqual(EMPTY_FAULT);
+});
+
+it.each([
+  ['a null', [null]],
+  ['a otro usuario', [OTHER_USER_ID]],
+  ['y vuelve al mismo', [null, USER_ID]],
+])('no aplica la falla si userId cambia %s antes de la respuesta', async (_label, changes) => {
+  const { result, rerender } = renderHook(
+    (props: { userId: string | null }) => useDemoStream({ enabled: true, userId: props.userId, onRepeatedFailure: jest.fn() }),
+    { initialProps: { userId: USER_ID as string | null } },
+  );
+  let resolve!: (fault: typeof SAMPLE_FAULT) => void;
+  let pending!: Promise<void>;
+  act(() => {
+    pending = result.current.updateFault(() => new Promise((done) => { resolve = done; }));
+  });
+
+  for (const userId of changes) rerender({ userId });
+  await act(async () => {
+    resolve(SAMPLE_FAULT);
+    await pending;
+  });
+
+  expect(result.current.fault).toEqual(EMPTY_FAULT);
+});

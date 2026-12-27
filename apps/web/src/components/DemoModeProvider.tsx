@@ -85,15 +85,16 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
     void session.refresh();
   }, [session]);
 
-  const { connection, state, traces, fault } = useDemoStream({
+  const { connection, state, traces, fault, updateFault } = useDemoStream({
     enabled: active && hasSession,
     userId,
     onRepeatedFailure,
   });
 
-  const setFault = useCallback(async (mode: DemoFault) => {
-    await setDemoFault(mode);
-  }, []);
+  const setFault = useCallback(
+    (mode: DemoFault) => updateFault(() => setDemoFault(mode)),
+    [updateFault],
+  );
 
   const expireActive = useCallback(async () => {
     if (!activeReservation) return;
