@@ -7,6 +7,7 @@ import {
   Get,
   Module,
   Param,
+  RequestMethod,
   type MiddlewareConsumer,
   type NestModule,
 } from '@nestjs/common';
@@ -48,16 +49,20 @@ class ProbeController {
   }
 }
 
-// Como `gateway`: un middleware sobre todas las rutas, que mientras corre deja
-// la URL del pedido en `request.baseUrl`.
+const passThrough = (_request: unknown, _response: unknown, next: () => void) =>
+  next();
+
+// Los dos montajes sobre todas las rutas que hay en los servicios: el de
+// `gateway`, que mientras corre deja la URL del pedido en `request.baseUrl`, y
+// el de `nestjs-pino` (con método explícito), cuyo comodín Express deja en
+// `request.route` si nada más calza.
 @Module({ controllers: [ProbeController] })
 class ProbeModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(passThrough).forRoutes('{*path}');
     consumer
-      .apply((_request: unknown, _response: unknown, next: () => void) =>
-        next(),
-      )
-      .forRoutes('{*path}');
+      .apply(passThrough)
+      .forRoutes({ path: '/{*splat}', method: RequestMethod.ALL });
   }
 }
 
@@ -147,6 +152,9 @@ describe('pedidos HTTP', () => {
           value: 1,
         }),
       ]);
+      const { body } = await metrics.render();
+      expect(body).not.toContain('/nada');
+      expect(body).not.toMatch(uuidPattern);
     } finally {
       await app.close();
     }
