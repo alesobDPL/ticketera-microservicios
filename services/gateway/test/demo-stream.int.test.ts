@@ -5,12 +5,14 @@ import {
   request as httpRequest,
   type ClientRequest,
   type IncomingHttpHeaders,
+  type ServerResponse,
 } from 'node:http';
 import {
   createServer as createTcpServer,
   type AddressInfo,
   type Socket,
 } from 'node:net';
+import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -39,9 +41,14 @@ import {
   createDemoTelemetry,
   type DemoTelemetry,
 } from '@ticketera/messaging';
+import type { PinoLogger } from 'nestjs-pino';
 import pino from 'pino';
 import request from 'supertest';
 import { readConfig } from '../src/config';
+import type { DemoFaultReader } from '../src/demo/demo-fault.reader';
+import { DemoTracesRuntime } from '../src/demo/demo-traces.runtime';
+import type { PostgresIndicator } from '../src/health/postgres.indicator';
+import type { RedisIndicator } from '../src/health/redis.indicator';
 import { createApp } from '../src/main';
 
 jest.setTimeout(60_000);
@@ -49,11 +56,11 @@ jest.setTimeout(60_000);
 const secret = 'clave-exclusiva-de-pruebas-del-stream-demo';
 const reservationId = randomUUID();
 
-function buyer() {
+function buyer(expiresIn = 3600) {
   const id = randomUUID();
   const token = new JwtService({ secret }).sign(
     { sub: id, type: 'guest' },
-    { expiresIn: 3600 },
+    { expiresIn },
   );
   return { id, cookie: `${SESSION_COOKIE}=${token}` };
 }
@@ -88,11 +95,12 @@ function openStream(
   url: string,
   cookie: string,
   agent: Agent | false = false,
+  headers: Record<string, string> = {},
 ): Promise<Stream> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(
       `${url}/demo/stream`,
-      { headers: { Cookie: cookie }, agent },
+      { headers: { Cookie: cookie, ...headers }, agent },
       (res) => {
         let raw = '';
         let pending = '';
@@ -400,6 +408,146 @@ describe('stream de la consola demo', () => {
     await delay(500);
     for (let i = 0; i < 3; i++)
       expect((await openStream(url, user.cookie)).status).toBe(200);
+  });
+
+  it('rechaza con 429 el stream que pasa el tope de la IP, aunque sean usuarios distintos', async () => {
+    const limited = await startApp({ DEMO_STREAMS_PER_IP: '2' });
+    try {
+      const first = await openStream(limited.url, buyer().cookie);
+      expect(first.status).toBe(200);
+      expect((await openStream(limited.url, buyer().cookie)).status).toBe(200);
+      // Sin TRUST_PROXY la cabecera no sirve para saltarse el tope.
+      const third = await openStream(limited.url, buyer().cookie, false, {
+        'X-Forwarded-For': '203.0.113.9',
+      });
+      expect(third.status).toBe(429);
+      expect(third.headers['content-type']).toContain('application/json');
+      expect(JSON.parse(third.body())).toMatchObject({
+        error: { code: 'demo_stream_limit' },
+      });
+      first.close();
+      await eventually(
+        async () =>
+          (await openStream(limited.url, buyer().cookie)).status === 200,
+        'el cupo de la IP liberado',
+      );
+    } finally {
+      await limited.instance.close();
+    }
+  });
+
+  it('con TRUST_PROXY cuenta el tope por la IP que informa el proxy', async () => {
+    const limited = await startApp({
+      DEMO_STREAMS_PER_IP: '1',
+      TRUST_PROXY: 'true',
+    });
+    const from = (ip: string) =>
+      openStream(limited.url, buyer().cookie, false, { 'X-Forwarded-For': ip });
+    try {
+      expect((await from('203.0.113.1')).status).toBe(200);
+      expect((await from('203.0.113.2')).status).toBe(200);
+      expect((await from('203.0.113.1')).status).toBe(429);
+    } finally {
+      await limited.instance.close();
+    }
+  });
+
+  it('rechaza con 503 el stream que pasa el tope global', async () => {
+    const limited = await startApp({ DEMO_STREAMS_MAX: '2' });
+    try {
+      const first = await openStream(limited.url, buyer().cookie);
+      expect((await openStream(limited.url, buyer().cookie)).status).toBe(200);
+      const third = await openStream(limited.url, buyer().cookie);
+      expect(third.status).toBe(503);
+      expect(third.headers['content-type']).toContain('application/json');
+      expect(JSON.parse(third.body())).toMatchObject({
+        error: { code: 'demo_unavailable' },
+      });
+      first.close();
+      await eventually(
+        async () =>
+          (await openStream(limited.url, buyer().cookie)).status === 200,
+        'el cupo global liberado',
+      );
+    } finally {
+      await limited.instance.close();
+    }
+  });
+
+  it('cierra el stream al cumplir su vida máxima y al reconectar recupera las trazas', async () => {
+    const short = await startApp({ DEMO_STREAM_MAX_AGE_SECONDS: '3' });
+    try {
+      const user = buyer();
+      const openedAt = Date.now();
+      const stream = await openStream(short.url, user.cookie);
+      await eventually(
+        () => serviceHealth(states(stream).at(-1), 'pagos') === 'up',
+        'latido de pagos',
+      );
+      telemetry!.trace({
+        correlationId: randomUUID(),
+        userId: user.id,
+        step: 'pagos',
+        status: 'ok',
+        detail: 'Cobro aprobado',
+      });
+      const received = await eventually(() => traces(stream)[0], 'la traza');
+
+      await eventually(() => stream.ended(), 'el cierre por edad', 6_000);
+      // A la edad se le resta como mucho un 10 %.
+      expect(Date.now() - openedAt).toBeGreaterThanOrEqual(2_700);
+
+      const again = await openStream(short.url, user.cookie);
+      expect(again.status).toBe(200);
+      await eventually(() => traces(again)[0], 'la traza reciente');
+      expect(traces(again)).toEqual([received]);
+    } finally {
+      await short.instance.close();
+    }
+  });
+
+  it('con la sesión vencida, la reconexión tras la vida máxima da 401', async () => {
+    const short = await startApp({ DEMO_STREAM_MAX_AGE_SECONDS: '3' });
+    try {
+      const user = buyer(2);
+      const stream = await openStream(short.url, user.cookie);
+      expect(stream.status).toBe(200);
+      await eventually(() => stream.ended(), 'el cierre por edad', 6_000);
+      expect((await openStream(short.url, user.cookie)).status).toBe(401);
+    } finally {
+      await short.instance.close();
+    }
+  });
+
+  it('corta la respuesta que no termina de vaciarse tras la vida máxima', async () => {
+    const runtime = new DemoTracesRuntime(
+      readConfig({
+        ...environment,
+        RABBITMQ_URL: undefined,
+        DEMO_STREAM_MAX_AGE_SECONDS: '1',
+      }),
+      {
+        state: () => Promise.resolve({ mode: 'none', secondsLeft: 0 }),
+      } as unknown as DemoFaultReader,
+      {
+        check: () => Promise.resolve({ postgres: { status: 'up' } }),
+      } as unknown as PostgresIndicator,
+      {
+        check: () => Promise.resolve({ redis: { status: 'up' } }),
+      } as unknown as RedisIndicator,
+      { warn: () => undefined } as unknown as PinoLogger,
+    );
+    // Nadie lee esta respuesta: nunca termina por sí sola.
+    const response = new PassThrough();
+    let completed = false;
+    runtime
+      .stream(
+        { userId: randomUUID(), ip: '10.0.0.1' },
+        response as unknown as ServerResponse,
+      )
+      .subscribe({ complete: () => (completed = true) });
+    await eventually(() => completed, 'el fin por edad', 3_000);
+    await eventually(() => response.destroyed, 'el corte', 3_000);
   });
 
   it('cierra con un stream abierto y conexión persistente sin dejar conexiones AMQP', async () => {

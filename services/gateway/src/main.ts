@@ -1,9 +1,14 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { getInstanceId } from '@ticketera/observability';
+import {
+  getInstanceId,
+  SERVICE_METRICS,
+  startMetricsServer,
+  type ServiceMetrics,
+} from '@ticketera/observability';
 import cookieParser from 'cookie-parser';
-import { Logger } from 'nestjs-pino';
+import { Logger, PinoLogger } from 'nestjs-pino';
 import pino from 'pino';
 import { AppModule } from './app.module';
 import { seedUsers } from './auth/users.seed';
@@ -23,6 +28,7 @@ export async function createApp(
   );
   app.disable('x-powered-by');
   app.set('trust proxy', false);
+  app.use(app.get<ServiceMetrics>(SERVICE_METRICS).httpMiddleware);
   app.use(cookieParser());
   app.useLogger(app.get(Logger));
   return app;
@@ -40,6 +46,16 @@ async function bootstrap(): Promise<void> {
   } catch (error) {
     await app.close();
     throw error;
+  }
+  const { logger } = await app.resolve(PinoLogger);
+  try {
+    await startMetricsServer({
+      metrics: app.get<ServiceMetrics>(SERVICE_METRICS),
+      port: config.METRICS_PORT,
+      logger,
+    });
+  } catch (error) {
+    logger.warn({ err: error }, 'No se pudo abrir el puerto de métricas');
   }
 }
 

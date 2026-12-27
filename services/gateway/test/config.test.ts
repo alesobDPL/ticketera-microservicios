@@ -43,7 +43,61 @@ describe('configuración de gateway', () => {
       RATE_LIMIT_WRITE: '30/60',
       RATE_LIMIT_READ: '300/60',
       RATE_LIMIT_DEMO: '10/60',
+      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: 30,
+      METRICS_PORT: 9464,
+      DEMO_STREAM_MAX_AGE_SECONDS: 900,
+      DEMO_STREAMS_MAX: 200,
+      DEMO_STREAMS_PER_IP: 30,
     });
+  });
+
+  it('permite cambiar la vida máxima y los topes de los streams', () => {
+    const config = readConfig({
+      ...env,
+      EVENTOS_URL: 'http://localhost:4001',
+      DEMO_STREAM_MAX_AGE_SECONDS: '60',
+      DEMO_STREAMS_MAX: '10',
+      DEMO_STREAMS_PER_IP: '2',
+    });
+    expect(config.DEMO_STREAM_MAX_AGE_SECONDS).toBe(60);
+    expect(config.DEMO_STREAMS_MAX).toBe(10);
+    expect(config.DEMO_STREAMS_PER_IP).toBe(2);
+  });
+
+  it('permite apagar el enfriamiento de cobros y cambiar el puerto de métricas', () => {
+    const config = readConfig({
+      ...env,
+      EVENTOS_URL: 'http://localhost:4001',
+      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: '0',
+      METRICS_PORT: '9500',
+    });
+    expect(config.DEMO_FAULT_CHARGE_COOLDOWN_SECONDS).toBe(0);
+    expect(config.METRICS_PORT).toBe(9500);
+  });
+
+  it.each([
+    ['DEMO_FAULT_CHARGE_COOLDOWN_SECONDS', '-1'],
+    ['DEMO_FAULT_CHARGE_COOLDOWN_SECONDS', '1.5'],
+    ['DEMO_FAULT_CHARGE_COOLDOWN_SECONDS', 'abc'],
+    ['METRICS_PORT', '0'],
+    ['METRICS_PORT', '65536'],
+    ['METRICS_PORT', 'abc'],
+    ['DEMO_STREAM_MAX_AGE_SECONDS', '0'],
+    ['DEMO_STREAM_MAX_AGE_SECONDS', '1.5'],
+    // Más de lo que admite un temporizador de Node: cerraría al instante.
+    ['DEMO_STREAM_MAX_AGE_SECONDS', '2147484'],
+    ['DEMO_STREAMS_MAX', '0'],
+    ['DEMO_STREAMS_MAX', 'abc'],
+    ['DEMO_STREAMS_PER_IP', '0'],
+    ['DEMO_STREAMS_PER_IP', '-1'],
+  ])('rechaza %s=%s', (variable, value) => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        [variable]: value,
+      }),
+    ).toThrow(variable);
   });
 
   it('arranca sin RABBITMQ_URL y acepta una válida', () => {

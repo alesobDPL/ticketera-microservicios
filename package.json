@@ -19,7 +19,11 @@
     "smoke:f4": "node scripts/smoke-f4.mjs",
     "smoke:f5": "node scripts/smoke-f5.mjs",
     "smoke:f6": "node scripts/smoke-f6.mjs",
+    "smoke:f7": "node scripts/smoke-f7.mjs",
+    "smoke:kuma": "node scripts/smoke-kuma.mjs",
+    "kuma:setup": "node scripts/kuma-setup.mjs",
     "load:hold": "node scripts/load-hold.mjs",
+    "load:sale": "node scripts/load-sale.mjs",
     "demo:redeliver": "node scripts/demo-redeliver.mjs"
   },
   "devDependencies": {

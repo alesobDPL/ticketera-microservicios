@@ -6,11 +6,19 @@ import type { Logger } from 'pino';
 import type { MessagingDatabase } from './schema';
 import { assertTopology, DELIVERY_LIMIT, type TopologyOptions } from './topology';
 
+export type MessageOutcome = {
+  queue: string;
+  /** Tipo del contrato validado; 'unknown' si el mensaje no se pudo leer. */
+  type: string;
+  outcome: 'processed' | 'duplicate' | 'retried' | 'dead_lettered' | 'invalid';
+};
+
 interface ConsumerOptions<DB extends MessagingDatabase> {
   db: Kysely<DB>;
   connection: AmqpConnectionManager;
   queue: TopologyOptions;
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
+  onOutcome?: (outcome: MessageOutcome) => void;
 }
 
 export type AfterCommit = () => Promise<void>;
@@ -38,6 +46,7 @@ async function processDelivery(
   message: ConsumeMessage,
   logger: ConsumerOptions<MessagingDatabase>['logger'],
   process: (envelope: F3Message) => Promise<Outcome>,
+  report: (type: string, outcome: MessageOutcome['outcome']) => void,
 ): Promise<void> {
   let envelope: F3Message;
   try {
@@ -45,6 +54,7 @@ async function processDelivery(
   } catch (err) {
     logger.error({ err, messageId: message.properties.messageId,
       correlationId: message.properties.headers?.['x-correlation-id'] }, 'Mensaje inválido');
+    report('unknown', 'invalid');
     channel.nack(message, false, false);
     return;
   }
@@ -67,6 +77,7 @@ async function processDelivery(
       const delayMs = Math.min(500 * 2 ** redeliveries, 10_000);
       await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     }
+    report(envelope.type, exhausted ? 'dead_lettered' : 'retried');
     // Basic.Reject contabiliza el fallo cuando se reencola en una cola quorum.
     channel.reject(message, !exhausted);
     return;
@@ -81,14 +92,23 @@ async function processDelivery(
       logger.warn({ ...context, err }, 'Falló el efecto posterior al commit');
     }
   }
+  report(envelope.type, outcome.duplicate ? 'duplicate' : 'processed');
   channel.ack(message);
 }
 
 function createConsumer<DB extends MessagingDatabase>(
-  { connection, queue, logger }: ConsumerOptions<DB>,
+  { connection, queue, logger, onOutcome }: ConsumerOptions<DB>,
   process: (envelope: F3Message) => Promise<Outcome>,
 ): ChannelWrapper {
   const name = `${queue.service}.${queue.queue}`;
+  // Avisar nunca rompe: un error del observador no puede dejar la entrega sin respuesta.
+  const report = (type: string, outcome: MessageOutcome['outcome']): void => {
+    try {
+      onOutcome?.({ queue: name, type, outcome });
+    } catch (err) {
+      logger.warn({ err, queue: name, type, outcome }, 'Falló el aviso del resultado del mensaje');
+    }
+  };
   const consumer = connection.createChannel({
     name,
     async setup(channel: Channel) {
@@ -96,7 +116,7 @@ function createConsumer<DB extends MessagingDatabase>(
       await channel.consume(name, (message) => {
         if (!message) return;
         // El ack debe salir por el mismo canal que recibió el delivery tag.
-        void processDelivery(channel, message, logger, process).catch((err) => {
+        void processDelivery(channel, message, logger, process, report).catch((err) => {
           logger.warn({ err, queue: name, messageId: message.properties.messageId }, 'No se pudo responder a la entrega');
         });
       }, { noAck: false });

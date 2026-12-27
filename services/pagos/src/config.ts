@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const configSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4003),
+  METRICS_PORT: z.coerce.number().int().min(1).max(65535).default(9464),
   DATABASE_URL: z.string().trim().min(1),
   RABBITMQ_URL: z.string().trim().min(1),
   PASARELA_URL: z.string().trim().min(1),

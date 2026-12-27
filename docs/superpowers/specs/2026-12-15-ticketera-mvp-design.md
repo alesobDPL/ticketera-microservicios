@@ -164,7 +164,7 @@ flowchart LR
   - Tabla `outbox` en la base de cada productor: `id` (= `messageId`), `type`, `routing_key`, `payload` (jsonb, el sobre completo), `created_at`, `published_at` (nulo hasta publicar) y `attempts`. El paquete trae la migración como función reutilizable, para que cada servicio la llame desde la suya.
   - Escribir en el outbox recibe la transacción Kysely abierta: no hay forma de escribirlo fuera de una transacción de dominio.
   - **Relé:** cada 500 ms toma hasta 100 filas sin publicar con `FOR UPDATE SKIP LOCKED`, en orden de `created_at`, las publica con *publisher confirms* y mensajes persistentes, y marca `published_at` en la misma transacción después del confirm. Si RabbitMQ no está, registra `warn`, suma `attempts` y lo intenta en la vuelta siguiente; las filas no se pierden. Un corte entre el confirm y el `UPDATE` publica el mensaje dos veces: es aceptable porque los consumidores son idempotentes. Con 2 réplicas, `SKIP LOCKED` reparte las filas.
-  - No se borran filas publicadas en F3 (**Pendiente:** limpieza, si hace falta, en F7).
+  - No se borran filas publicadas. **Cerrado en F7 (Aprobado 2026-12-27):** tampoco hay limpieza. El relé lee por un índice parcial de las no publicadas, `demo:redeliver` necesita las publicadas y F9 reinicia la base cada noche. El [informe de F7](../../mediciones/2026-12-27-se-abrio-la-venta.md) anota el tamaño.
 - **Consumidor idempotente.**
   - Tabla `processed_messages` (`message_id` PK, `type`, `processed_at`) en la base de cada consumidor.
   - Flujo: valida el sobre y el payload con el esquema de `packages/contracts`; abre una transacción; inserta en `processed_messages` con `ON CONFLICT DO NOTHING`; si no insertó, es un duplicado: registra `info` "duplicado ignorado" con el `messageId`, hace commit y ack. Si insertó, ejecuta el handler en la misma transacción (dominio, asientos y outbox), hace commit y recién entonces ack.
@@ -252,7 +252,7 @@ flowchart LR
 | Consumidor idempotente | `reservas`, `pagos`, `entradas-avisos` | `pnpm demo:redeliver <messageId>` reentrega un mensaje | terminal | Se procesa una vez y el duplicado queda en el log |
 | Outbox transaccional | `reservas`, `pagos` | Detener RabbitMQ durante una compra y reiniciarlo | terminal | El mensaje queda pendiente y sale al volver |
 | Timeout + reintentos con backoff y jitter | `pagos` → pasarela | "Lentitud" | botón | Intento 1 y 2 con timeout, intento 3 aprobado, con las esperas visibles |
-| Circuit breaker (cerrado → abierto → semiabierto) | `pagos` → pasarela | "Hacer fallar pagos" y pagar | botón | Con 4 fallas el circuito se abre; el siguiente pago falla rápido con `circuit_open`; a los 15 s pasa a semiabierto |
+| Circuit breaker (cerrado → abierto → semiabierto) | `pagos` → pasarela | "Hacer fallar pagos" y pagar | botón | Con 4 fallas el circuito se abre; con la falla apagada, un pago dentro de los 15 s falla rápido con `circuit_open` (repetirlo con la falla activa da 429, desde F7); a los 15 s pasa a semiabierto |
 | Saga con compensación | `reservas` | Pago rechazado | botón | Se liberan los asientos |
 | Pago tardío → reembolso | `reservas` + `pagos` | "Lentitud", pagar y "Vencer reserva ya" durante los reintentos | botón | La reserva vence, el cobro se aprueba después y se reembolsa |
 | Health checks | todos | Detener un servicio | terminal | La consola y Uptime Kuma lo marcan caído |
@@ -308,6 +308,16 @@ flowchart LR
 | Rate limit de `GET /reservations/{id}` | entra en las lecturas: 300 por minuto por usuario | `gateway` |
 | Timeout HTTP de `gateway` a `reservas` en `pay` | 3 s (el mismo de F2) | `gateway` |
 
+**Ampliación F7 (Aprobado 2026-12-27).** Parámetros nuevos, por variables de entorno:
+
+| Parámetro | Valor | Dónde |
+| --- | --- | --- |
+| Enfriamiento entre cobros con falla (`DEMO_FAULT_CHARGE_COOLDOWN_SECONDS`) | 30 s por comprador; 0 lo apaga | `gateway` |
+| Cola de cobros con falla | `pagos.demo`, `prefetch` 1 | `pagos` |
+| Vida máxima de un stream (`DEMO_STREAM_MAX_AGE_SECONDS`) | 900 s, menos hasta un 10 % al azar | `gateway` |
+| Streams simultáneos (`DEMO_STREAMS_MAX`, `DEMO_STREAMS_PER_IP`) | 200 en total y 30 por IP | `gateway` |
+| Puerto de métricas (`METRICS_PORT`) | 9464, sin publicar en el host | todos los servicios |
+
 ### 6.2 Modo demo
 
 **Aprobado 2026-12-15.**
@@ -321,6 +331,12 @@ flowchart LR
   - en `PAYMENT_PENDING` vence el plazo de pago.
 - **La consola** muestra el estado compartido (servicios, circuitos, cola) y solo las trazas del comprador actual.
 - **Compras de invitados que vencen:** a los 30 min de confirmada, el barrido pasa la compra de un invitado a `DEMO_EXPIRED`, libera sus asientos y sus entradas se muestran como "Demo vencida". Así la demo pública no se agota antes del reinicio nocturno. Se configura con `GUEST_PURCHASE_TTL_MIN` (30; 0 lo apaga). No afecta a los usuarios fijos.
+
+**Ampliación F7 (Aprobado 2026-12-27).**
+
+- **Enfriamiento por comprador.** `gateway` acepta un cobro con falla activa cada 30 s por usuario. Repetir el pago de la misma reserva siempre pasa (doble clic); otra reserva recibe 429 `rate_limited`. Los pagos sin falla no se tocan.
+- **Cola aparte.** Los cobros con falla van a `pagos.demo`, así los lentos solo esperan entre sí. El tipo del mensaje no cambia, solo su clave de ruteo.
+- **Limitación conocida.** El circuito sigue compartido por réplica: un invitado insistente con «Hacer fallar pagos» puede abrirlo y hacer rechazar compras normales ([cifras](../../mediciones/2026-12-27-se-abrio-la-venta.md)). **Propuesto** para F9, antes de publicar: un circuito por vía.
 
 ## 7. Flujo de compra y máquina de estados
 
@@ -547,6 +563,11 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Mensajes.** Cada consumidor valida el sobre y el payload antes de actuar; un mensaje inválido va a la DLQ y nunca cambia estado. La administración de RabbitMQ sigue solo en local.
 - **Logs.** El sondeo exitoso de `GET /reservations/{id}` va en `debug`, como el del plano. No se registran payloads completos con el correo del comprador en `info`; basta `reservationId`, `messageId` y `type`.
 
+**Ampliación F7 (Aprobado 2026-12-27).**
+
+- **`/metrics` va en el puerto 9464**, no en el de la API: `web` reenvía `/api/*` a `gateway`, y en el puerto 4000 quedaría público. Se consulta con `docker compose exec <servicio> wget -qO- http://127.0.0.1:9464/metrics`.
+- **Streams de la demo:** vida máxima y topes (tabla de la sección 6.1). Al pasarlos, 503 o 429 con un mensaje.
+
 ## 10. Observabilidad y medición
 
 - **Logs JSON (pino).** Cada línea lleva `service`, `instanceId`, `correlationId`, `level` y `msg`.
@@ -567,8 +588,8 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
   - retenciones activas.
 
   Sin Grafana en el MVP.
-- **Uptime Kuma** monitorea los `/health/ready`.
-- **k6, escenario "se abrió la venta":**
+- **Uptime Kuma** monitorea los `/health/ready`. **F7 (Aprobado 2026-12-27):** en local, con el perfil `ops` de Compose y configurado por script (`pnpm kuma:setup`), cada 20 s y sin reintentos. En F9 puede vigilar además la URL pública desde fuera.
+- **k6, escenario "se abrió la venta"** (`pnpm load:sale`; F7: 100, 300 y 500 usuarios, 3 corridas por nivel, mediana y rango):
   - **Montaje:** los usuarios de carga inician sesión en `setup()`, así argon2 queda fuera de la medición.
   - **Carga:** muchos usuarios virtuales intentan retener asientos del mismo evento al mismo tiempo.
   - **Mide:** retenciones exitosas, rechazos 409, y latencia p95 y p99.

@@ -25,7 +25,8 @@ interface CreateDemoTelemetryOptions {
   logger: Pick<Logger, 'warn' | 'debug'>;
   heartbeat: {
     intervalMs?: number;
-    queue?: string;
+    /** Con varias colas, el latido lleva la suma de sus mensajes. */
+    queue?: string | string[];
     read(): Promise<HeartbeatReading>;
   };
 }
@@ -150,10 +151,27 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
     }
   }
 
+  // En serie sobre el mismo canal sonda: un error de protocolo en una cola lo cierra.
+  async function probeTotalDepth(
+    connection: AmqpConnectionManager,
+    queues: string[],
+    expired: () => boolean,
+  ): Promise<number | null> {
+    let total = 0;
+    for (const queue of queues) {
+      // Fuera de plazo o detenido, no se sigue sondeando ni se abren canales.
+      if (stopped || expired()) return null;
+      const depth = await probeQueueDepth(connection, queue);
+      if (depth === null) return null;
+      total += depth;
+    }
+    return total;
+  }
+
   async function readQueueDepth(): Promise<number | null> {
     const { connection } = options;
-    const queue = heartbeat.queue;
-    if (!queue || !connection || !connection.isConnected()) return null;
+    const queues = [heartbeat.queue ?? []].flat();
+    if (!queues.length || !connection || !connection.isConnected()) return null;
     return await new Promise<number | null>((resolve) => {
       let settled = false;
       const finish = (value: number | null): void => {
@@ -162,7 +180,7 @@ export function createDemoTelemetry(options: CreateDemoTelemetryOptions): DemoTe
         resolve(value);
       };
       const timer = setTimeout(() => finish(null), 1_500);
-      probeQueueDepth(connection, queue).then(
+      probeTotalDepth(connection, queues, () => settled).then(
         (value) => { clearTimeout(timer); finish(value); },
         () => { clearTimeout(timer); finish(null); },
       );

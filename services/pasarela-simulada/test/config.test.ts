@@ -4,6 +4,7 @@ describe('Configuración de la pasarela simulada', () => {
   it('usa el puerto, nivel de log y parámetros de lentitud por defecto', () => {
     expect(readConfig({})).toEqual({
       PORT: 4010,
+      METRICS_PORT: 9464,
       LOG_LEVEL: 'info',
       SLOW_ATTEMPT_DELAY_MS: 3000,
       SLOW_APPROVE_DELAY_MS: 1500,
@@ -12,8 +13,11 @@ describe('Configuración de la pasarela simulada', () => {
   });
 
   it('lee el puerto y el nivel de log del entorno', () => {
-    expect(readConfig({ PORT: '4020', LOG_LEVEL: 'warn' })).toEqual({
+    expect(
+      readConfig({ PORT: '4020', METRICS_PORT: '9564', LOG_LEVEL: 'warn' }),
+    ).toEqual({
       PORT: 4020,
+      METRICS_PORT: 9564,
       LOG_LEVEL: 'warn',
       SLOW_ATTEMPT_DELAY_MS: 3000,
       SLOW_APPROVE_DELAY_MS: 1500,
@@ -48,6 +52,13 @@ describe('Configuración de la pasarela simulada', () => {
   it.each(['0', '65536', '1.5', 'abc'])('rechaza el puerto %s', (PORT) => {
     expect(() => readConfig({ PORT })).toThrow('PORT');
   });
+
+  it.each(['0', '65536', '1.5', 'abc'])(
+    'rechaza el puerto de métricas %s',
+    (METRICS_PORT) => {
+      expect(() => readConfig({ METRICS_PORT })).toThrow('METRICS_PORT');
+    },
+  );
 
   it('rechaza un nivel de log inválido', () => {
     expect(() => readConfig({ LOG_LEVEL: 'invalid' })).toThrow('LOG_LEVEL');

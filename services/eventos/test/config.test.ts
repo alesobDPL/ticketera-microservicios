@@ -22,6 +22,7 @@ describe('Configuración de eventos', () => {
     expect(readConfig(environment)).toEqual({
       ...environment,
       PORT: 4001,
+      METRICS_PORT: 9464,
       MIGRATE_ON_START: true,
       SEED_ON_START: true,
       LOG_LEVEL: 'info',
@@ -33,6 +34,7 @@ describe('Configuración de eventos', () => {
       readConfig({
         ...environment,
         PORT: '4500',
+        METRICS_PORT: '9564',
         MIGRATE_ON_START: 'false',
         SEED_ON_START: 'false',
         LOG_LEVEL: 'warn',
@@ -40,11 +42,21 @@ describe('Configuración de eventos', () => {
     ).toEqual({
       ...environment,
       PORT: 4500,
+      METRICS_PORT: 9564,
       MIGRATE_ON_START: false,
       SEED_ON_START: false,
       LOG_LEVEL: 'warn',
     });
   });
+
+  it.each(['0', '65536', '1.5', 'abc'])(
+    'rechaza el puerto de métricas %s',
+    (METRICS_PORT) => {
+      expect(() => readConfig({ ...environment, METRICS_PORT })).toThrow(
+        'METRICS_PORT',
+      );
+    },
+  );
 
   it('arranca sin RABBITMQ_URL y la lee cuando está', () => {
     expect(readConfig(environment).RABBITMQ_URL).toBeUndefined();

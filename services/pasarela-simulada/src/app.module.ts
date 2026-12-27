@@ -1,7 +1,11 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { createLoggerParams } from '@ticketera/observability';
+import {
+  createLoggerParams,
+  createServiceMetrics,
+  SERVICE_METRICS,
+} from '@ticketera/observability';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { ChargesController } from './charges/charges.controller';
@@ -33,6 +37,15 @@ export class AppModule {
         ),
       ],
       providers: [
+        {
+          provide: SERVICE_METRICS,
+          inject: [PinoLogger],
+          useFactory: (logger: PinoLogger) =>
+            createServiceMetrics({
+              service: 'pasarela-simulada',
+              logger: logger.logger,
+            }),
+        },
         {
           provide: DEMO_TELEMETRY,
           inject: [PinoLogger],

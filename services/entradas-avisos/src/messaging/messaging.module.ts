@@ -13,6 +13,7 @@ import {
   type DemoTelemetry,
   type TraceInput,
 } from '@ticketera/messaging';
+import { SERVICE_METRICS, type ServiceMetrics } from '@ticketera/observability';
 import type { AmqpConnectionManager, ChannelWrapper } from 'amqp-connection-manager';
 import type { Transaction } from 'kysely';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
@@ -41,6 +42,7 @@ class MessagingBootstrap implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly demoExpiredHandler: DemoExpiredHandler,
     @Inject(DEMO_TELEMETRY) private readonly telemetry: DemoTelemetry,
     @InjectPinoLogger(MessagingBootstrap.name) private readonly logger: PinoLogger,
+    @Inject(SERVICE_METRICS) private readonly metrics: ServiceMetrics,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -54,6 +56,7 @@ class MessagingBootstrap implements OnApplicationBootstrap, OnModuleDestroy {
         prefetch: 10,
       },
       logger: this.logger,
+      onOutcome: this.metrics.onMessage,
       handle: (trx, envelope) => this.dispatch(trx, envelope),
     });
   }

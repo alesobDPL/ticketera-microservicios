@@ -1,7 +1,11 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { createLoggerParams } from '@ticketera/observability';
+import {
+  createLoggerParams,
+  createServiceMetrics,
+  SERVICE_METRICS,
+} from '@ticketera/observability';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { CatalogRepository } from './catalog/catalog.repository';
@@ -40,6 +44,15 @@ export class AppModule {
         {
           provide: CatalogDatabase,
           useFactory: () => new CatalogDatabase(config.DATABASE_URL),
+        },
+        {
+          provide: SERVICE_METRICS,
+          inject: [PinoLogger],
+          useFactory: (logger: PinoLogger) =>
+            createServiceMetrics({
+              service: 'eventos',
+              logger: logger.logger,
+            }),
         },
         {
           provide: DEMO_TELEMETRY,

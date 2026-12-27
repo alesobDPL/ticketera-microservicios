@@ -1,0 +1,13 @@
+{
+  "interval": 20,
+  "maxretries": 0,
+  "monitors": [
+    { "name": "gateway", "url": "http://gateway:4000/health/ready" },
+    { "name": "eventos", "url": "http://eventos:4001/health/ready" },
+    { "name": "reservas", "url": "http://reservas:4002/health/ready" },
+    { "name": "pagos", "url": "http://pagos:4003/health/ready" },
+    { "name": "entradas-avisos", "url": "http://entradas-avisos:4004/health/ready" },
+    { "name": "pasarela-simulada", "url": "http://pasarela-simulada:4010/health/live" },
+    { "name": "web", "url": "http://web:3000/login" }
+  ]
+}
