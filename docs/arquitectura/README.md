@@ -4,7 +4,7 @@
 
 Monorepo de microservicios en TypeScript. El diagrama y la descripción de cada componente están en el [README](../../README.md#arquitectura).
 
-- **Un servicio por dominio,** cada uno con su base PostgreSQL y un usuario que solo entra a ella. `web` habla solo con `gateway`.
+- **Un servicio por dominio.** Los cinco que guardan datos tienen su base PostgreSQL y un usuario que no puede entrar a las de los demás. `web` habla solo con `gateway`.
 - **HTTP para consultas y órdenes del comprador; RabbitMQ para el cobro y los efectos posteriores,** con outbox al publicar y consumidores idempotentes al recibir.
 - **La compra es una saga orquestada en `reservas`,** con compensación si el pago se rechaza o llega tarde.
 - **`pagos` protege la llamada a la pasarela** con timeout, reintentos y circuit breaker.

@@ -10,7 +10,7 @@ Hecha con TypeScript, NestJS, Next.js, PostgreSQL, RabbitMQ y Redis.
 
 - **Ningún asiento se vende dos veces,** aunque muchos compradores pidan el mismo a la vez.
 - **Saga con compensación** (una compra en varios pasos, con marcha atrás): si el pago falla, los asientos se liberan; si llega tarde, además se reembolsa.
-- **Mensajes que no se pierden ni se procesan dos veces** sobre RabbitMQ: cada mensaje se guarda junto con el dato y se envía después (outbox), y quien lo recibe ignora las copias (idempotencia).
+- **Mensajes que no se pierden ni se procesan dos veces** sobre RabbitMQ: cada mensaje de la compra se guarda junto con el dato y se envía después (outbox), y quien lo recibe ignora las copias (idempotencia).
 - **Resiliencia frente a la pasarela de pagos:** timeout, reintentos con esperas cada vez más largas (backoff) y circuit breaker, que deja de llamar a un servicio que está fallando.
 - **Una consola en vivo** (con «Modo demo» aparece el panel «Detrás de escena») que muestra qué pasa entre los servicios mientras compras, con botones para provocar fallas.
 
@@ -75,6 +75,8 @@ docker compose down -v
 
 «Lentitud» se apaga sola a los 2 minutos, o al pulsarla otra vez.
 
+Las compras de invitados vencen a los 30 minutos: los asientos se liberan y las entradas quedan como «Demo vencida».
+
 ## Arquitectura
 
 ```mermaid
@@ -106,7 +108,7 @@ flowchart LR
 | `entradas-avisos` | Entrada con QR y correo |
 | `pasarela-simulada` | Hace de proveedor de pagos externo, con fallas a pedido |
 
-Cada servicio tiene su propia base de datos y un usuario de PostgreSQL que solo puede entrar a ella.
+Los cinco servicios que guardan datos tienen cada uno su base y un usuario de PostgreSQL que no puede entrar a las de los demás.
 
 ## Cómo provocar cada patrón
 
@@ -118,7 +120,7 @@ Entre dos pagos con falla activa («Hacer fallar pagos» o «Lentitud») **esper
 | --- | --- | --- |
 | Concurrencia de asientos | Abre el mismo evento en tu navegador y en una ventana de incógnito. Marca el mismo asiento en ambas y retenlo en una. Con carga: `node scripts/load-hold.mjs` | La otra avisa «Esos asientos ya no están disponibles». El script termina con `INVARIANTE OK` |
 | Retención con vencimiento | Retén un asiento y pulsa «Vencer reserva ya» | El asiento vuelve a estar libre para todos |
-| Idempotencia del pago | Haz doble clic en «Pagar (simulado)» | Un solo cobro |
+| Idempotencia del pago | Abre las herramientas del navegador (F12, pestaña Red) y paga. Clic derecho en el pedido `pay` → «Copiar como fetch», pégalo en la consola de F12 y ejecútalo | El pedido repetido responde 202 con el estado actual y no hay un segundo cobro. El doble clic ni llega a repetirlo: el botón se bloquea |
 | Saga con compensación | Activa «Hacer fallar pagos», retén y paga | «El pago fue rechazado»: no se cobra y los asientos se liberan |
 | Circuit breaker | 1. En una segunda pestaña, retén un asiento de **otro** evento, sin pagarlo. 2. En la primera, activa «Hacer fallar pagos», retén y paga. 3. Al ver el rechazo, apaga la falla y paga en la segunda antes de 15 s | Tras 4 fallas el circuito se abre; el segundo pago se rechaza al instante con «Circuito abierto: no se llamó a la pasarela». A los 15 s pasa a semiabierto |
 | Timeout y reintentos | Activa «Lentitud», retén y paga | Dos intentos con timeout y el tercero aprobado, con las esperas a la vista |
@@ -139,7 +141,7 @@ Para este tamaño, **un monolito sería la opción razonable.** Se eligieron mic
 | Datos | Cada servicio es dueño de sus tablas | No hay `JOIN` entre servicios; `gateway` compone las respuestas | Una base y una consulta |
 | Consistencia | Cada paso se confirma por separado | Saga, compensaciones, outbox e idempotencia | Una transacción de base de datos |
 | Fallas | Una pasarela lenta no bloquea el resto | Timeouts, reintentos, colas y circuit breaker que mantener | Menos piezas que puedan fallar |
-| Despliegue | Cada servicio se puede reiniciar y replicar solo | Varios contenedores, RabbitMQ y Redis | Un proceso y una base |
+| Despliegue | Cada servicio se puede reiniciar solo, y `pagos` puede correr con 2 réplicas | Varios contenedores, RabbitMQ y Redis | Un proceso y una base |
 | Depuración | Trazas con un mismo id a través de los servicios | Sin ese id, un error cruza varios logs | Un solo stack trace |
 
 La saga está **orquestada en `reservas`**: la máquina de estados vive en un lugar y se puede seguir. Con coreografía, cada servicio reaccionaría a los eventos de los otros y la compensación quedaría repartida.
