@@ -58,7 +58,7 @@ const configSchema = z
       .int()
       .nonnegative()
       .max(2_147_483_647)
-      .default(30),
+      .default(10),
     METRICS_PORT: z.coerce.number().int().min(1).max(65535).default(9464),
     // Máximo lo que admite un temporizador de Node, en segundos.
     DEMO_STREAM_MAX_AGE_SECONDS: z.coerce

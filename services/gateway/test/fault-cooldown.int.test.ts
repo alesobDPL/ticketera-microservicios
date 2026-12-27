@@ -109,7 +109,7 @@ describe('enfriamiento de cobros con falla', () => {
       .set(IDEMPOTENCY_KEY_HEADER, key);
   }
 
-  function expectRateLimited(response: request.Response, maximum = 30) {
+  function expectRateLimited(response: request.Response, maximum = 10) {
     const seconds = Number(response.headers['retry-after']);
     expect(Number.isInteger(seconds)).toBe(true);
     expect(seconds).toBeGreaterThanOrEqual(1);
@@ -153,7 +153,7 @@ describe('enfriamiento de cobros con falla', () => {
       expect(await client!.get(user.claimKey)).toBe(first);
       const ttl = await client!.ttl(user.claimKey);
       expect(ttl).toBeGreaterThan(0);
-      expect(ttl).toBeLessThanOrEqual(30);
+      expect(ttl).toBeLessThanOrEqual(10);
       await pay(gateway, user, first, key).expect(202);
       await pay(gateway, user, first).expect(202);
       expect(forwarded).toHaveLength(3);
