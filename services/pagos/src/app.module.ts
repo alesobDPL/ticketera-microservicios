@@ -6,18 +6,26 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { MESSAGE_TYPES } from '@ticketera/contracts';
+import {
+  MESSAGE_TYPES,
+  PAYMENTS_CHARGE_DEMO_ROUTING_KEY,
+} from '@ticketera/contracts';
 import {
   createAmqpConnection,
   startMessaging,
+  type ConsumerSpec,
   type DemoTelemetry,
   type MessagingHandle,
 } from '@ticketera/messaging';
-import { createLoggerParams } from '@ticketera/observability';
+import {
+  createLoggerParams,
+  SERVICE_METRICS,
+  type ServiceMetrics,
+} from '@ticketera/observability';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { Logger } from 'pino';
 import type { PagosConfig } from './config';
-import { PagosDatabase } from './db/database';
+import { PagosDatabase, type Database } from './db/database';
 import { ChargeExecutor } from './charges/charge.executor';
 import { ChargeHandler } from './charges/charge.handler';
 import type { ChargeResult } from './charges/charges.repository';
@@ -34,6 +42,7 @@ import { RefundHandler, type RefundResult } from './refunds/refund.handler';
 import { RefundsRepository } from './refunds/refunds.repository';
 import { PendingReconciler } from './reconcile/pending.reconciler';
 import {
+  createPagosMetrics,
   createPagosTelemetry,
   DEMO_TELEMETRY,
   DemoTelemetryRuntime,
@@ -51,9 +60,24 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly chargeHandler: ChargeHandler,
     private readonly refundHandler: RefundHandler,
     private readonly logger: Logger,
+    private readonly metrics: ServiceMetrics,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    // Las dos colas cobran igual; solo cambia quién espera a quién.
+    const handlers: Pick<
+      Extract<ConsumerSpec<Database>, { kind: 'two-phase' }>,
+      'begin' | 'finish'
+    > = {
+      begin: (envelope) =>
+        envelope.type === MESSAGE_TYPES.PAYMENTS_REFUND
+          ? this.refundHandler.begin(envelope)
+          : this.chargeHandler.begin(envelope),
+      finish: (trx, envelope, result) =>
+        envelope.type === MESSAGE_TYPES.PAYMENTS_REFUND
+          ? this.refundHandler.finish(trx, envelope, result as RefundResult)
+          : this.chargeHandler.finish(trx, envelope, result as ChargeResult),
+    };
     this.messaging = await startMessaging({
       db: this.db,
       connection: this.connection,
@@ -63,6 +87,7 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
         intervalMs: this.config.OUTBOX_RELAY_INTERVAL_MS,
         maxAttempts: this.config.OUTBOX_MAX_ATTEMPTS,
       },
+      onOutcome: this.metrics.onMessage,
       consumers: [
         {
           kind: 'two-phase',
@@ -75,14 +100,18 @@ class MessagingRuntime implements OnApplicationBootstrap, OnModuleDestroy {
             ],
             prefetch: 1,
           },
-          begin: (envelope) =>
-            envelope.type === MESSAGE_TYPES.PAYMENTS_REFUND
-              ? this.refundHandler.begin(envelope)
-              : this.chargeHandler.begin(envelope),
-          finish: (trx, envelope, result) =>
-            envelope.type === MESSAGE_TYPES.PAYMENTS_REFUND
-              ? this.refundHandler.finish(trx, envelope, result as RefundResult)
-              : this.chargeHandler.finish(trx, envelope, result as ChargeResult),
+          ...handlers,
+        },
+        {
+          // Cobros con falla de demo: los lentos solo esperan entre sí.
+          kind: 'two-phase',
+          queue: {
+            service: 'pagos',
+            queue: 'demo',
+            bindings: [PAYMENTS_CHARGE_DEMO_ROUTING_KEY],
+            prefetch: 1,
+          },
+          ...handlers,
         },
       ],
     });
@@ -171,6 +200,12 @@ export class AppModule {
               onStateChange: () => telemetry?.beat(),
               logger: logger.logger,
             }),
+        },
+        {
+          provide: SERVICE_METRICS,
+          inject: [CIRCUIT_BREAKER, PinoLogger],
+          useFactory: (breaker: CircuitBreaker, logger: PinoLogger) =>
+            createPagosMetrics(breaker, logger.logger),
         },
         {
           provide: DEMO_TELEMETRY,
@@ -319,6 +354,7 @@ export class AppModule {
             ChargeHandler,
             RefundHandler,
             PinoLogger,
+            SERVICE_METRICS,
           ],
           useFactory: (
             db: PagosDatabase,
@@ -326,6 +362,7 @@ export class AppModule {
             chargeHandler: ChargeHandler,
             refundHandler: RefundHandler,
             logger: PinoLogger,
+            metrics: ServiceMetrics,
           ) =>
             new MessagingRuntime(
               config,
@@ -334,6 +371,7 @@ export class AppModule {
               chargeHandler,
               refundHandler,
               logger.logger,
+              metrics,
             ),
         },
       ],
