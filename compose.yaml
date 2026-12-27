@@ -28,8 +28,8 @@ services:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
     healthcheck:
-      # Sin la cookie, rabbitmq-diagnostics (root) la crea y el servidor ya no puede leerla (eacces).
-      test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q ping"]
+      # Solo el puerto AMQP: un cliente de Erlang (rabbitmq-diagnostics) excede el límite con la máquina cargada.
+      test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]
       interval: 5s
       timeout: 3s
       retries: 20
