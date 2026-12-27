@@ -21,6 +21,7 @@
     "smoke:f6": "node scripts/smoke-f6.mjs",
     "smoke:f7": "node scripts/smoke-f7.mjs",
     "smoke:kuma": "node scripts/smoke-kuma.mjs",
+    "smoke:public": "node scripts/smoke-public.mjs",
     "kuma:setup": "node scripts/kuma-setup.mjs",
     "load:hold": "node scripts/load-hold.mjs",
     "load:sale": "node scripts/load-sale.mjs",
