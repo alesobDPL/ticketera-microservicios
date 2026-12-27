@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   MESSAGE_TYPES,
+  PAYMENTS_CHARGE_DEMO_ROUTING_KEY,
   type InternalCreateHoldRequest,
   type InternalPayRequest,
   type Reservation,
@@ -205,7 +206,14 @@ export class ReservationsService {
             demoFault: request.demoFault,
           },
         });
-        await writeOutbox(trx, envelope);
+        // Los cobros con falla van a su propia cola y no frenan a los demás.
+        await writeOutbox(
+          trx,
+          envelope,
+          request.demoFault === 'none'
+            ? undefined
+            : { routingKey: PAYMENTS_CHARGE_DEMO_ROUTING_KEY },
+        );
         return {
           response: reservationResponse(pending, seats),
           message: envelope,

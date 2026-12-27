@@ -15,6 +15,7 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   INTERNAL_USER_HEADER,
   MESSAGE_TYPES,
+  PAYMENTS_CHARGE_DEMO_ROUTING_KEY,
   PaymentsChargeSchema,
   ReservationResponseSchema,
 } from '@ticketera/contracts';
@@ -95,11 +96,16 @@ describe('Pagar y retomar', () => {
     };
   }
 
-  function pay(id: string, userId: string, key?: string) {
+  function pay(
+    id: string,
+    userId: string,
+    key?: string,
+    demoFault: 'none' | 'fail' | 'slow' = 'fail',
+  ) {
     const operation = server
       .post(`/reservations/${id}/pay`)
       .set(INTERNAL_USER_HEADER, userId)
-      .send({ demoFault: 'fail', amount: 1 });
+      .send({ demoFault, amount: 1 });
     if (key !== undefined) operation.set(IDEMPOTENCY_KEY_HEADER, key);
     return operation;
   }
@@ -165,7 +171,7 @@ describe('Pagar y retomar', () => {
     const [message] = messages;
     expect(message).toMatchObject({
       type: MESSAGE_TYPES.PAYMENTS_CHARGE,
-      routing_key: MESSAGE_TYPES.PAYMENTS_CHARGE,
+      routing_key: PAYMENTS_CHARGE_DEMO_ROUTING_KEY,
     });
     expect(PaymentsChargeSchema.parse(message.payload)).toMatchObject({
       messageId: message.id,
@@ -235,6 +241,28 @@ describe('Pagar y retomar', () => {
     ).toMatchObject({ id, status: 'PAYMENT_PENDING', secondsLeft: 0 });
     expect(await outbox(id)).toEqual(messages);
   });
+
+  it.each([
+    ['fail', PAYMENTS_CHARGE_DEMO_ROUTING_KEY, 'B2'],
+    ['slow', PAYMENTS_CHARGE_DEMO_ROUTING_KEY, 'B3'],
+    ['none', MESSAGE_TYPES.PAYMENTS_CHARGE, 'B4'],
+  ] as const)(
+    'con demoFault %s publica con la clave %s sin cambiar el tipo',
+    async (demoFault, routingKey, seat) => {
+      const { id, userId, key } = await hold([seat]);
+      await pay(id, userId, key, demoFault).expect(202);
+      const messages = await outbox(id);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({
+        type: MESSAGE_TYPES.PAYMENTS_CHARGE,
+        routing_key: routingKey,
+      });
+      expect(PaymentsChargeSchema.parse(messages[0].payload)).toMatchObject({
+        type: MESSAGE_TYPES.PAYMENTS_CHARGE,
+        payload: { demoFault },
+      });
+    },
+  );
 
   it('rechaza una retención vencida sin iniciar el cobro', async () => {
     const { id, userId, key } = await hold(['A3']);

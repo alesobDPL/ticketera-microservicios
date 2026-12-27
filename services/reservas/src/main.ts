@@ -1,8 +1,13 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { getInstanceId } from '@ticketera/observability';
-import { Logger } from 'nestjs-pino';
+import {
+  getInstanceId,
+  SERVICE_METRICS,
+  startMetricsServer,
+  type ServiceMetrics,
+} from '@ticketera/observability';
+import { Logger, PinoLogger } from 'nestjs-pino';
 import pino from 'pino';
 import { AppModule } from './app.module';
 import { readConfig, type ReservasConfig } from './config';
@@ -19,6 +24,8 @@ export async function createApp(
   );
   app.disable('x-powered-by');
   app.useLogger(app.get(Logger));
+  // Antes de `init`, para medir también lo que se rechaza sin llegar a una ruta.
+  app.use(app.get<ServiceMetrics>(SERVICE_METRICS).httpMiddleware);
 
   try {
     const db = app.get(ReservasDatabase);
@@ -40,6 +47,18 @@ async function bootstrap(): Promise<void> {
   } catch (error) {
     await app.close();
     throw error;
+  }
+
+  // Medir nunca rompe: sin el puerto de métricas, el servicio sigue.
+  const { logger } = await app.resolve(PinoLogger);
+  try {
+    await startMetricsServer({
+      metrics: app.get<ServiceMetrics>(SERVICE_METRICS),
+      port: config.METRICS_PORT,
+      logger,
+    });
+  } catch (err) {
+    logger.warn({ err }, 'No se pudo abrir el puerto de métricas');
   }
 }
 
