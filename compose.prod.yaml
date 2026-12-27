@@ -1,0 +1,149 @@
+# Producción: se usa siempre encima de compose.yaml. No publica puertos, fija la configuración segura
+# y pone límites. El proxy HTTPS es otro proyecto (infra/proxy) y solo alcanza a `web`.
+# Requiere Docker Compose 2.24.4 o posterior por `!reset`.
+name: ticketera-demo
+
+x-service: &service
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+# Las imágenes propias solo se construyen aquí: nunca se descargan de un registro.
+x-built: &built
+  <<: *service
+  pull_policy: never
+
+# Los límites suman unos 3,2 GB con el proxy.
+x-nest-limits: &nest-limits
+  resources:
+    limits:
+      memory: 256M
+      cpus: "0.5"
+
+x-store-limits: &store-limits
+  resources:
+    limits:
+      memory: 512M
+      cpus: "1"
+
+x-small-limits: &small-limits
+  resources:
+    limits:
+      memory: 64M
+      cpus: "0.25"
+
+services:
+  postgres:
+    <<: *service
+    ports: !reset []
+    deploy: *store-limits
+
+  rabbitmq:
+    <<: *service
+    ports: !reset []
+    # RabbitMQ guarda usuarios y colas en una carpeta que lleva el nombre del equipo: sin un nombre fijo
+    # y un volumen propio, recrear el contenedor los pierde y los servicios no vuelven a entrar.
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    deploy: *store-limits
+
+  # Termina al crear los usuarios: no se reinicia.
+  rabbitmq-setup:
+    restart: "no"
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+
+  redis:
+    <<: *service
+    ports: !reset []
+    deploy: *small-limits
+
+  mailpit:
+    <<: *service
+    ports: !reset []
+    deploy: *small-limits
+
+  eventos:
+    <<: *built
+    image: ticketera-demo/eventos:${RELEASE:?falta RELEASE en .env; ejecute infra/prod/deploy.sh}
+    ports: !reset []
+    deploy: *nest-limits
+
+  reservas:
+    <<: *built
+    image: ticketera-demo/reservas:${RELEASE:?}
+    ports: !reset []
+    deploy: *nest-limits
+
+  pasarela-simulada:
+    <<: *built
+    image: ticketera-demo/pasarela-simulada:${RELEASE:?}
+    deploy: *nest-limits
+
+  pagos:
+    <<: *built
+    image: ticketera-demo/pagos:${RELEASE:?}
+    deploy: *nest-limits
+
+  entradas-avisos:
+    <<: *built
+    image: ticketera-demo/entradas-avisos:${RELEASE:?}
+    deploy: *nest-limits
+
+  gateway:
+    <<: *built
+    image: ticketera-demo/gateway:${RELEASE:?}
+    ports: !reset []
+    environment:
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: "true"
+      FIXED_LOGIN_ENABLED: "false"
+      LOAD_USERS_COUNT: "0"
+    deploy: *nest-limits
+
+  web:
+    <<: *built
+    image: ticketera-demo/web:${RELEASE:?}
+    ports: !reset []
+    environment:
+      FIXED_LOGIN_ENABLED: "false"
+    networks:
+      default:
+      edge:
+        aliases:
+          - ticketera-web
+    # Sin esto, `up --wait` da por lista la pila antes de que `web` responda.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+          cpus: "1"
+
+  # Del perfil `ops`, que producción no usa; aun activado no publica puertos.
+  uptime-kuma:
+    ports: !reset []
+
+networks:
+  # Sin salida a internet.
+  default:
+    internal: true
+  # Solo une el proxy y `web`. Se crea una vez: docker network create ticketera-edge
+  edge:
+    name: ticketera-edge
+    external: true
+
+volumes:
+  rabbitmq-data:
