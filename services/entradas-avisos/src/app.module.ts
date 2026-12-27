@@ -1,8 +1,12 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
-import { createLoggerParams } from '@ticketera/observability';
-import { LoggerModule } from 'nestjs-pino';
+import {
+  createLoggerParams,
+  createServiceMetrics,
+  SERVICE_METRICS,
+} from '@ticketera/observability';
+import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import { ENTRADAS_CONFIG, type EntradasConfig } from './config';
 import { EntradasDatabase } from './db/database';
 import { HealthController } from './health/health.controller';
@@ -42,8 +46,22 @@ export class AppModule {
           useFactory: () => new EntradasDatabase(config.DATABASE_URL),
         },
         demoTelemetryProvider,
+        {
+          provide: SERVICE_METRICS,
+          inject: [PinoLogger],
+          useFactory: (logger: PinoLogger) =>
+            createServiceMetrics({
+              service: 'entradas-avisos',
+              logger: logger.logger,
+            }),
+        },
       ],
-      exports: [ENTRADAS_CONFIG, EntradasDatabase, DEMO_TELEMETRY],
+      exports: [
+        ENTRADAS_CONFIG,
+        EntradasDatabase,
+        DEMO_TELEMETRY,
+        SERVICE_METRICS,
+      ],
     };
   }
 }
