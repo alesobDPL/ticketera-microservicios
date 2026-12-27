@@ -211,7 +211,7 @@ describe('createDemoTelemetry', () => {
     connection: AmqpConnectionManager | null;
     read?: () => Promise<HeartbeatReading>;
     intervalMs?: number;
-    queue?: string;
+    queue?: string | string[];
   }) {
     const warn = jest.fn();
     const telemetry = createDemoTelemetry({
@@ -393,6 +393,63 @@ describe('createDemoTelemetry', () => {
       const stopping = telemetry.stop();
       await jest.advanceTimersByTimeAsync(2_000);
       await stopping;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  function publishedDepth(channel: ChannelWrapper): unknown {
+    const [, , content] = (channel.publish as jest.Mock).mock.calls[0];
+    return JSON.parse((content as Buffer).toString()).queueDepth;
+  }
+
+  it('con dos colas, queueDepth es la suma', async () => {
+    const channel = makeChannel();
+    const depths: Record<string, number> = { 'pagos.commands': 3, 'pagos.demo': 4 };
+    (channel.checkQueue as jest.Mock).mockImplementation(
+      (queue: string) => Promise.resolve({ messageCount: depths[queue] }),
+    );
+    const { telemetry } = setup({ connection: makeConnection(channel), queue: ['pagos.commands', 'pagos.demo'] });
+
+    telemetry.beat();
+    await flush();
+
+    expect(publishedDepth(channel)).toBe(7);
+    await telemetry.stop();
+  });
+
+  it.each(['pagos.commands', 'pagos.demo'])('con dos colas, queueDepth es null si falla la lectura de %s', async (broken) => {
+    const channel = makeChannel();
+    (channel.checkQueue as jest.Mock).mockImplementation((queue: string) => (queue === broken
+      ? Promise.reject(new Error('cola inexistente'))
+      : Promise.resolve({ messageCount: 3 })));
+    const { telemetry } = setup({ connection: makeConnection(channel), queue: ['pagos.commands', 'pagos.demo'] });
+
+    telemetry.beat();
+    await flush();
+
+    expect(publishedDepth(channel)).toBeNull();
+    await telemetry.stop();
+  });
+
+  it('si la primera cola responde fuera de plazo, no sondea la segunda', async () => {
+    jest.useFakeTimers();
+    try {
+      const channel = makeChannel();
+      let resolveFirst: (result: { messageCount: number }) => void = () => {};
+      (channel.checkQueue as jest.Mock).mockImplementation(
+        () => new Promise((resolve) => { resolveFirst = resolve; }),
+      );
+      const { telemetry } = setup({ connection: makeConnection(channel), queue: ['pagos.commands', 'pagos.demo'] });
+
+      telemetry.beat();
+      await jest.advanceTimersByTimeAsync(1_500);
+      expect(publishedDepth(channel)).toBeNull();
+
+      await telemetry.stop();
+      resolveFirst({ messageCount: 1 });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(channel.checkQueue).toHaveBeenCalledTimes(1);
     } finally {
       jest.useRealTimers();
     }

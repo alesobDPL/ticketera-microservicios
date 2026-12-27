@@ -1,7 +1,7 @@
 import type { AmqpConnectionManager } from 'amqp-connection-manager';
 import type { Kysely } from 'kysely';
 import type { Logger } from 'pino';
-import { createIdempotentConsumer, createTwoPhaseConsumer } from './consumer';
+import { createIdempotentConsumer, createTwoPhaseConsumer, type MessageOutcome } from './consumer';
 import { OutboxRelay } from './relay';
 import type { MessagingDatabase } from './schema';
 
@@ -20,14 +20,15 @@ interface MessagingOptions<DB extends MessagingDatabase> {
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   relay: { enabled: boolean; intervalMs: number; batchSize?: number; maxAttempts?: number };
   consumers: ConsumerSpec<DB>[];
+  onOutcome?: (outcome: MessageOutcome) => void;
 }
 
 export async function startMessaging<DB extends MessagingDatabase>({
-  db, connection, logger, relay, consumers,
+  db, connection, logger, relay, consumers, onOutcome,
 }: MessagingOptions<DB>): Promise<MessagingHandle> {
   if (!connection) return { async stop() {} };
 
-  const options = { db, connection, logger };
+  const options = { db, connection, logger, onOutcome };
   const channels = consumers.map((spec) => spec.kind === 'idempotent'
     ? createIdempotentConsumer({ ...options, queue: spec.queue, handle: spec.handle })
     : createTwoPhaseConsumer({ ...options, queue: spec.queue, begin: spec.begin, finish: spec.finish }));
