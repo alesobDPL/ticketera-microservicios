@@ -91,4 +91,47 @@ describe('Outbox transaccional', () => {
     expect(await channel.get('pagos.commands', { noAck: true })).toBe(false);
     expect(await db.selectFrom('outbox').selectAll().execute()).toEqual([]);
   });
+
+  async function commitAndRelay(options?: { routingKey?: string }) {
+    const channel = await broker.createConfirmChannel();
+    const commands = { service: 'pagos', queue: 'commands', bindings: [type], prefetch: 1 };
+    const demo = { service: 'pagos', queue: 'demo', bindings: ['payments.charge.demo'], prefetch: 1 };
+    await assertTopology(channel, commands);
+    await assertTopology(channel, demo);
+    const envelope = buildEnvelope({
+      type, correlationId: randomUUID(),
+      payload: { reservationId: randomUUID(), userId: randomUUID(), amount: 9000, demoFault: 'none' },
+    });
+    await db.transaction().execute((trx) => writeOutbox(trx, envelope, options));
+    const row = await db.selectFrom('outbox').selectAll()
+      .where('id', '=', envelope.messageId).executeTakeFirstOrThrow();
+
+    const relay = new OutboxRelay({ db, connection, logger, intervalMs: 500, batchSize: 100 });
+    await relay.runOnce();
+    const received = {
+      commands: await channel.get('pagos.commands', { noAck: true }),
+      demo: await channel.get('pagos.demo', { noAck: true }),
+    };
+    await channel.close();
+    return { envelope, row, received };
+  }
+
+  it('sin opciones, la clave de ruteo es el tipo del sobre', async () => {
+    const { envelope, row, received } = await commitAndRelay();
+
+    expect(row).toMatchObject({ type, routing_key: type, payload: envelope });
+    expect(received.demo).toBe(false);
+    if (!received.commands) throw new Error('El mensaje no llegó a pagos.commands');
+    expect(received.commands.fields.routingKey).toBe(type);
+  });
+
+  it('con routingKey guarda esa clave y el mismo tipo, y el relé la usa', async () => {
+    const { envelope, row, received } = await commitAndRelay({ routingKey: 'payments.charge.demo' });
+
+    expect(row).toMatchObject({ type, routing_key: 'payments.charge.demo', payload: envelope });
+    expect(received.commands).toBe(false);
+    if (!received.demo) throw new Error('El mensaje no llegó a pagos.demo');
+    expect(received.demo.fields.routingKey).toBe('payments.charge.demo');
+    expect(received.demo.properties.type).toBe(type);
+  });
 });

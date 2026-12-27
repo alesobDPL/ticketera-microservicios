@@ -10,7 +10,12 @@ export { writeOutbox } from './outbox';
 export { createAmqpConnection } from './connection';
 export { assertTopology, type TopologyOptions } from './topology';
 export { OutboxRelay } from './relay';
-export { createIdempotentConsumer, createTwoPhaseConsumer, type AfterCommit } from './consumer';
+export {
+  createIdempotentConsumer,
+  createTwoPhaseConsumer,
+  type AfterCommit,
+  type MessageOutcome,
+} from './consumer';
 export { startMessaging, type ConsumerSpec, type MessagingHandle } from './runtime';
 export {
   createDemoTelemetry,
