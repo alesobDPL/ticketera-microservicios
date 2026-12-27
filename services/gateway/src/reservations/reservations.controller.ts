@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import {
   Body,
   Controller,
@@ -5,13 +6,16 @@ import {
   Get,
   Headers,
   HttpCode,
+  HttpException,
   Param,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
   CreateHoldRequestSchema,
+  ERROR_CODES,
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKeySchema,
   InternalCreateHoldRequestSchema,
@@ -89,6 +93,7 @@ export class ReservationsController {
     @Headers(IDEMPOTENCY_KEY_HEADER) key: unknown,
     @CurrentUser() session: SessionUser,
     @CorrelationId() correlationId: string,
+    @Res({ passthrough: true }) response: ServerResponse,
   ): Promise<ReservationResponse> {
     if (!ReservationSchema.shape.id.safeParse(id).success)
       throw reservationError('invalid_request');
@@ -97,6 +102,8 @@ export class ReservationsController {
       throw reservationError('idempotency_key_required');
 
     const demoFault = await this.demoFault.read(session.id);
+    if (demoFault !== 'none')
+      await this.limitFaultCharge(session.id, id, response);
     const body = InternalPayRequestSchema.parse({ demoFault });
     return proxyReservas(
       this.reservas.pay(id, idempotencyKey.data, body, {
@@ -104,6 +111,32 @@ export class ReservationsController {
         userId: session.id,
       }),
       this.logger,
+    );
+  }
+
+  // Un cobro con falla ocupa a `pagos` varios segundos: se limita por comprador.
+  private async limitFaultCharge(
+    userId: string,
+    reservationId: string,
+    response: ServerResponse,
+  ): Promise<void> {
+    const retryAfterSeconds = await this.demoFault.claimCharge(
+      userId,
+      reservationId,
+    );
+    if (retryAfterSeconds === undefined) return;
+
+    response.setHeader('Retry-After', retryAfterSeconds);
+    const { status, message } = ERROR_CODES.rate_limited;
+    throw new HttpException(
+      {
+        error: {
+          code: 'rate_limited',
+          message: message.replace('N', String(retryAfterSeconds)),
+          retryAfterSeconds,
+        },
+      },
+      status,
     );
   }
 

@@ -43,7 +43,37 @@ describe('configuración de gateway', () => {
       RATE_LIMIT_WRITE: '30/60',
       RATE_LIMIT_READ: '300/60',
       RATE_LIMIT_DEMO: '10/60',
+      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: 30,
+      METRICS_PORT: 9464,
     });
+  });
+
+  it('permite apagar el enfriamiento de cobros y cambiar el puerto de métricas', () => {
+    const config = readConfig({
+      ...env,
+      EVENTOS_URL: 'http://localhost:4001',
+      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: '0',
+      METRICS_PORT: '9500',
+    });
+    expect(config.DEMO_FAULT_CHARGE_COOLDOWN_SECONDS).toBe(0);
+    expect(config.METRICS_PORT).toBe(9500);
+  });
+
+  it.each([
+    ['DEMO_FAULT_CHARGE_COOLDOWN_SECONDS', '-1'],
+    ['DEMO_FAULT_CHARGE_COOLDOWN_SECONDS', '1.5'],
+    ['DEMO_FAULT_CHARGE_COOLDOWN_SECONDS', 'abc'],
+    ['METRICS_PORT', '0'],
+    ['METRICS_PORT', '65536'],
+    ['METRICS_PORT', 'abc'],
+  ])('rechaza %s=%s', (variable, value) => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        [variable]: value,
+      }),
+    ).toThrow(variable);
   });
 
   it('arranca sin RABBITMQ_URL y acepta una válida', () => {

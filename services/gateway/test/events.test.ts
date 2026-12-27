@@ -9,6 +9,7 @@ import {
   isCorrelationId,
   type CatalogEventList,
 } from '@ticketera/contracts';
+import { SERVICE_METRICS, type ServiceMetrics } from '@ticketera/observability';
 import request from 'supertest';
 import { readConfig } from '../src/config';
 import { createApp } from '../src/main';
@@ -129,6 +130,41 @@ describe('GET /events', () => {
       events: catalog.events.map((event) => ({ ...event, availability: null })),
     });
     expect(response.headers).not.toHaveProperty('x-powered-by');
+  });
+
+  it('no expone /metrics en el puerto de la API', async () => {
+    const gateway = await startGateway((_request, response) =>
+      sendCatalog(response),
+    );
+    await gateway.get('/metrics').expect(404);
+  });
+
+  it('mide los pedidos, salvo los del stream de la consola', async () => {
+    const gateway = await startGateway((_request, response) =>
+      sendCatalog(response),
+    );
+    await gateway.get('/events').expect(200);
+    await gateway.get('/demo/stream').expect(401);
+
+    const { body } = await app!.get<ServiceMetrics>(SERVICE_METRICS).render();
+    expect(body).toMatch(
+      /http_request_duration_seconds_count\{[^}]*route="\/events"[^}]*\} 1/,
+    );
+    expect(body).toContain('service="gateway"');
+    expect(body).not.toContain('/demo/stream');
+  });
+
+  it('etiqueta como unmatched las rutas que no existen', async () => {
+    const gateway = await startGateway((_request, response) =>
+      sendCatalog(response),
+    );
+    await gateway.get('/no/existe').expect(404);
+
+    const { body } = await app!.get<ServiceMetrics>(SERVICE_METRICS).render();
+    expect(body).toMatch(
+      /http_request_duration_seconds_count\{[^}]*route="unmatched"[^}]*\} 1/,
+    );
+    expect(body).not.toContain('{*');
   });
 
   it('envía a eventos el mismo correlation id que devuelve al cliente', async () => {
