@@ -186,6 +186,10 @@ services:
       RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-30/60}
       RATE_LIMIT_READ: ${RATE_LIMIT_READ:-300/60}
       RATE_LIMIT_DEMO: ${RATE_LIMIT_DEMO:-10/60}
+      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: ${DEMO_FAULT_CHARGE_COOLDOWN_SECONDS:-30}
+      DEMO_STREAM_MAX_AGE_SECONDS: ${DEMO_STREAM_MAX_AGE_SECONDS:-900}
+      DEMO_STREAMS_MAX: ${DEMO_STREAMS_MAX:-200}
+      DEMO_STREAMS_PER_IP: ${DEMO_STREAMS_PER_IP:-30}
       LOAD_USERS_COUNT: ${LOAD_USERS_COUNT:-0}
       LOAD_USERS_PASSWORD: ${LOAD_USERS_PASSWORD}
       LOG_LEVEL: ${LOG_LEVEL}
@@ -231,5 +235,19 @@ services:
     volumes:
       - ./load/k6:/scripts:ro
 
+  uptime-kuma:
+    profiles: [ops]
+    image: louislam/uptime-kuma:2.5.13-slim
+    environment:
+      UPTIME_KUMA_DB_TYPE: sqlite
+      KUMA_USER: ${KUMA_USER:-}
+      KUMA_PASSWORD: ${KUMA_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${KUMA_HOST_PORT:-3001}:3001"
+    volumes:
+      - uptime-kuma-data:/app/data
+      - ./infra/uptime-kuma:/setup:ro
+
 volumes:
   postgres-data:
+  uptime-kuma-data:

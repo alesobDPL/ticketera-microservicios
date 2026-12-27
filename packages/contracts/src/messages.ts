@@ -21,6 +21,9 @@ export const MESSAGE_TYPES = {
   RESERVATION_DEMO_EXPIRED: 'reservation.demo_expired',
 } as const;
 
+// Solo cambia la cola de destino: el mensaje sigue siendo de tipo `payments.charge`.
+export const PAYMENTS_CHARGE_DEMO_ROUTING_KEY = 'payments.charge.demo';
+
 export const PaymentsChargePayloadSchema = z.object({
   reservationId: z.uuid(),
   userId: z.uuid(),

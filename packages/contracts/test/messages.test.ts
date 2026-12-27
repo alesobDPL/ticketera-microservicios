@@ -1,6 +1,7 @@
 import {
   MESSAGE_TYPES,
   MessageSchemas,
+  PAYMENTS_CHARGE_DEMO_ROUTING_KEY,
   ReservationConfirmedPayloadSchema,
   ReservationDemoExpiredPayloadSchema,
   ReservationDemoExpiredSchema,
@@ -64,6 +65,12 @@ test('el catálogo contiene los nueve tipos de F3, F4 y F5', () => {
   expect(Object.values(MESSAGE_TYPES).sort()).toEqual(
     validMessages.map(({ type }) => type).sort(),
   );
+});
+
+test('la clave de ruteo de los cobros de demo no es un tipo de mensaje', () => {
+  expect(PAYMENTS_CHARGE_DEMO_ROUTING_KEY).toBe('payments.charge.demo');
+  expect(Object.values(MESSAGE_TYPES)).not.toContain(PAYMENTS_CHARGE_DEMO_ROUTING_KEY);
+  expect(Object.keys(MessageSchemas)).not.toContain(PAYMENTS_CHARGE_DEMO_ROUTING_KEY);
 });
 
 test.each([
