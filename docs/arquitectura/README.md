@@ -1,9 +1,13 @@
 # Arquitectura
 
-[Volver al inicio](../00-inicio.md)
+[Volver al inicio](../00-inicio.md) · [Decisiones](../decisiones/README.md) · [Criterios de desarrollo](criterios-desarrollo.md)
 
-Visión general del sistema: componentes, cómo se conectan, stack aprobado y convenciones (dónde va cada cosa). Se completa a partir del diseño aprobado y se mantiene al día cuando un ADR lo cambia.
+Monorepo de microservicios en TypeScript. El diagrama y la descripción de cada componente están en el [README](../../README.md#arquitectura).
 
-Estado: **Pendiente** hasta aprobar el primer diseño.
+- **Un servicio por dominio,** cada uno con su base PostgreSQL y un usuario que solo entra a ella. `web` habla solo con `gateway`.
+- **HTTP para consultas y órdenes del comprador; RabbitMQ para el cobro y los efectos posteriores,** con outbox al publicar y consumidores idempotentes al recibir.
+- **La compra es una saga orquestada en `reservas`,** con compensación si el pago se rechaza o llega tarde.
+- **`pagos` protege la llamada a la pasarela** con timeout, reintentos y circuit breaker.
+- **Redis** guarda la caché de disponibilidad, el rate limit y el modo de falla de cada comprador.
 
-Las reglas de alcance, calidad y proceso están en los [criterios de desarrollo](criterios-desarrollo.md).
+El detalle y las razones están en el diseño: [componentes y diagrama](../superpowers/specs/2026-12-15-ticketera-mvp-design.md) (secciones 4, 5 y 6) y organización del repositorio (sección 13).
