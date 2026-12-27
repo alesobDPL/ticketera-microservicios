@@ -15,6 +15,8 @@ fail() {
   exit 1
 }
 
+. "$ROOT/infra/prod/common.sh"
+
 case "$PROJECT" in
   ticketera-demo | ticketera-f9) ;;
   *) fail "DEMO_PROJECT solo admite ticketera-demo o ticketera-f9." ;;
@@ -25,16 +27,14 @@ exec 9<"$ROOT"
 flock -n 9 || fail "hay otro reinicio o despliegue en curso."
 
 [ -f "$ENV_FILE" ] || fail "falta .env; créelo con infra/prod/create-env.sh."
+read_web_local_port "$ENV_FILE" ||
+  fail "WEB_LOCAL_PORT en .env no es un puerto (WEB_LOCAL_PORT=3200, sin comillas ni espacios); no se publica."
 
 changes=$(git -C "$ROOT" status --porcelain) || fail "no se pudo leer el estado de Git."
 [ -z "$changes" ] || fail "el árbol de Git tiene cambios sin commit; no se publica."
 RELEASE=$(git -C "$ROOT" rev-parse --short=12 HEAD) || fail "no se pudo leer el commit."
 export RELEASE
 
-compose() {
-  docker compose -p "$PROJECT" --project-directory "$ROOT" --env-file "$ENV_FILE" \
-    -f "$ROOT/compose.yaml" -f "$ROOT/compose.prod.yaml" "$@"
-}
 export COMPOSE_PROFILES=
 
 echo "deploy: comprobando la configuración de $RELEASE"
@@ -63,7 +63,8 @@ fi
 TMP_FILE="$ENV_FILE.tmp.$$"
 trap 'rm -f "$TMP_FILE"' EXIT
 trap 'exit 1' HUP INT TERM
-sed '/^RELEASE=/d' "$ENV_FILE" >"$TMP_FILE"
+# awk cierra la última línea aunque venga sin salto; si no, RELEASE quedaría pegado a ella.
+awk '!/^RELEASE=/' "$ENV_FILE" >"$TMP_FILE"
 printf 'RELEASE=%s\n' "$RELEASE" >>"$TMP_FILE"
 mv "$TMP_FILE" "$ENV_FILE"
 

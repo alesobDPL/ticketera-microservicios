@@ -1,5 +1,6 @@
 #!/bin/sh
 # Crea el .env de producción con un secreto aleatorio por variable. Se niega si ya existe.
+# Con un proxy que ya ocupa los puertos 80 y 443: WEB_LOCAL_PORT=3200 sh infra/prod/create-env.sh
 # Nunca imprime secretos.
 set -eu
 set +x
@@ -14,6 +15,8 @@ fail() {
   exit 1
 }
 
+. "$ROOT/infra/prod/common.sh"
+
 refuse_existing() {
   if [ -e "$ENV_FILE" ] || [ -L "$ENV_FILE" ]; then
     fail "ya existe $ENV_FILE; no se toca."
@@ -22,6 +25,14 @@ refuse_existing() {
 
 refuse_existing
 command -v openssl >/dev/null 2>&1 || fail "falta openssl."
+
+# El archivo del puerto local va también en COMPOSE_FILE: un `docker compose` a mano no lo quita.
+compose_files=compose.yaml:compose.prod.yaml
+if [ -n "${WEB_LOCAL_PORT+x}" ]; then
+  valid_port "$WEB_LOCAL_PORT" || fail "WEB_LOCAL_PORT no es un puerto válido (1 a 65535); no se creó .env."
+  compose_files=$compose_files:compose.host-proxy.yaml
+fi
+
 trap 'rm -f "$TMP_FILE"' EXIT
 trap 'exit 1' HUP INT TERM
 
@@ -33,9 +44,13 @@ write_secret() {
 }
 
 {
+  echo '# Producción. Creado por infra/prod/create-env.sh. No se versiona.'
+  printf 'COMPOSE_FILE=%s\n' "$compose_files"
+  if [ -n "${WEB_LOCAL_PORT+x}" ]; then
+    echo '# Puerto en 127.0.0.1 al que apunta el proxy que ya existe en el servidor.'
+    printf 'WEB_LOCAL_PORT=%s\n' "$WEB_LOCAL_PORT"
+  fi
   cat <<'EOF'
-# Producción. Creado por infra/prod/create-env.sh. No se versiona.
-COMPOSE_FILE=compose.yaml:compose.prod.yaml
 # Lo escribe infra/prod/deploy.sh con el commit publicado.
 RELEASE=sin-publicar
 LOG_LEVEL=info

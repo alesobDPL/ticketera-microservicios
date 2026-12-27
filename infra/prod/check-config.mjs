@@ -5,6 +5,8 @@ const MIN_SECRET_LENGTH = 32;
 const PLACEHOLDER = /change-?me/i;
 const SECRET_NAME = /(PASSWORD|PASS|SECRET)$/;
 const URL_SAFE = /^[A-Za-z0-9]+$/;
+// Si falta memoria o CPU, la demo cede ante los otros proyectos del servidor.
+const PRIORITY = { oom_score_adj: 500, cpu_shares: 256 };
 
 const FIXED_VALUES = {
   gateway: {
@@ -66,9 +68,21 @@ function checkNetworks(config, problems) {
   }
 }
 
+// La única publicación admitida: `web` en 127.0.0.1, para un proxy que ya corre en el sistema.
+function isLocalWebPort(name, port) {
+  return name === 'web' && port.host_ip === '127.0.0.1' && port.target === 3000 &&
+    port.protocol === 'tcp' && /^[1-9]\d*$/.test(port.published ?? '');
+}
+
 function checkServices(config, problems) {
   for (const [name, service] of Object.entries(config.services)) {
-    if (service.ports?.length) problems.push(`${name}: publica puertos.`);
+    const ports = service.ports ?? [];
+    if (ports.length > 1 || !ports.every((port) => isLocalWebPort(name, port))) {
+      problems.push(`${name}: publica puertos; solo se admite web en 127.0.0.1 hacia su puerto 3000.`);
+    }
+    for (const [key, expected] of Object.entries(PRIORITY)) {
+      if (Number(service[key]) !== expected) problems.push(`${name}: ${key} debe ser ${expected}.`);
+    }
     const memory = Number(service.deploy?.resources?.limits?.memory ?? service.mem_limit);
     if (!(memory > 0)) problems.push(`${name}: no tiene límite de memoria.`);
   }

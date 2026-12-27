@@ -16,6 +16,8 @@ fail() {
   exit 1
 }
 
+. "$ROOT/infra/prod/common.sh"
+
 # Lista cerrada: `down -v` nunca puede caer sobre otro proyecto. ticketera-f9 es el de los ensayos.
 case "$PROJECT" in
   ticketera-demo | ticketera-f9) ;;
@@ -27,12 +29,8 @@ esac
 flock -n 9 || fail "hay otro reinicio o despliegue en curso; no se borró nada."
 
 [ -f "$ROOT/.env" ] || fail "falta .env; no se borró nada."
-
-# Proyecto y archivos explícitos: no dependen de la carpeta ni de variables del entorno.
-compose() {
-  docker compose -p "$PROJECT" --project-directory "$ROOT" --env-file "$ROOT/.env" \
-    -f "$ROOT/compose.yaml" -f "$ROOT/compose.prod.yaml" "$@"
-}
+read_web_local_port "$ROOT/.env" ||
+  fail "WEB_LOCAL_PORT en .env no es un puerto (WEB_LOCAL_PORT=3200, sin comillas ni espacios); no se borró nada."
 export COMPOSE_PROFILES=
 
 # Clave nueva solo en el entorno: las cookies de antes del reinicio dejan de servir.
