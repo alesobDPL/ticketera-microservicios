@@ -1,0 +1,41 @@
+# Proxy HTTPS, en un proyecto aparte: el reinicio nocturno no toca sus certificados.
+# Uso, desde la raíz del repo y con la red ya creada (docker network create ticketera-edge):
+#   SITE_ADDRESS=<dominio> docker compose -p ticketera-proxy -f infra/proxy/compose.yaml up -d --wait
+name: ticketera-proxy
+
+services:
+  proxy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?falta SITE_ADDRESS, el dominio de la demo}
+      # 0 en local: activar HSTS en localhost afectaría a otros proyectos del equipo.
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-0}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  edge:
+    name: ticketera-edge
+    external: true
+
+volumes:
+  caddy-data:
+  caddy-config:
