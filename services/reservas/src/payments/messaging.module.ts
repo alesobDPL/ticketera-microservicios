@@ -5,6 +5,7 @@ import {
   type createAmqpConnection,
   type MessagingHandle,
 } from '@ticketera/messaging';
+import type { ServiceMetrics } from '@ticketera/observability';
 import type { Logger } from 'pino';
 import type { ReservasConfig } from '../config';
 import type { ReservasDatabase } from '../db/database';
@@ -21,6 +22,7 @@ export class MessagingRuntime
     private readonly connection: ReturnType<typeof createAmqpConnection> | null,
     private readonly handler: PaymentResultHandler,
     private readonly logger: Logger,
+    private readonly metrics: ServiceMetrics,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -28,6 +30,7 @@ export class MessagingRuntime
       db: this.db,
       connection: this.connection,
       logger: this.logger,
+      onOutcome: this.metrics.onMessage,
       relay: {
         enabled: this.config.OUTBOX_RELAY_ENABLED,
         intervalMs: this.config.OUTBOX_RELAY_INTERVAL_MS,

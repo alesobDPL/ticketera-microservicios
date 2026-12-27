@@ -17,6 +17,7 @@ describe('Configuración de reservas', () => {
     expect(readConfig(environment)).toEqual({
       ...environment,
       PORT: 4002,
+      METRICS_PORT: 9464,
       SWEEP_ENABLED: true,
       SWEEP_INTERVAL_MS: 5000,
       PAYMENT_WINDOW_SECONDS: 120,
@@ -33,6 +34,7 @@ describe('Configuración de reservas', () => {
       readConfig({
         ...environment,
         PORT: '4102',
+        METRICS_PORT: '9564',
         SWEEP_ENABLED: 'false',
         SWEEP_INTERVAL_MS: '250',
         PAYMENT_WINDOW_SECONDS: '90',
@@ -46,6 +48,7 @@ describe('Configuración de reservas', () => {
     ).toEqual({
       ...environment,
       PORT: 4102,
+      METRICS_PORT: 9564,
       SWEEP_ENABLED: false,
       SWEEP_INTERVAL_MS: 250,
       PAYMENT_WINDOW_SECONDS: 90,
@@ -66,6 +69,10 @@ describe('Configuración de reservas', () => {
 
   it.each([
     ['PORT', '65536'],
+    ['METRICS_PORT', '0'],
+    ['METRICS_PORT', '65536'],
+    ['METRICS_PORT', '1.5'],
+    ['METRICS_PORT', 'abc'],
     ['REDIS_URL', ' '],
     ['SEED_FILE', ' '],
     ['SWEEP_ENABLED', '1'],

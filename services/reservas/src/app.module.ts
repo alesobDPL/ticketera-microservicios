@@ -2,9 +2,15 @@ import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { TerminusModule } from '@nestjs/terminus';
 import { createAmqpConnection, type DemoTelemetry } from '@ticketera/messaging';
-import { createLoggerParams } from '@ticketera/observability';
+import {
+  createLoggerParams,
+  createServiceMetrics,
+  SERVICE_METRICS,
+  type ServiceMetrics,
+} from '@ticketera/observability';
 import type { AmqpConnectionManager } from 'amqp-connection-manager';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
+import type { Logger } from 'pino';
 import type { ReservasConfig } from './config';
 import { ReservasDatabase } from './db/database';
 import {
@@ -28,6 +34,33 @@ import { SeatsRepository } from './seats/seats.repository';
 import { createReservasTelemetry, DEMO_TELEMETRY } from './telemetry';
 import { DemoExpirySweeper } from './sweep/demo-expiry.sweeper';
 import { ExpirySweeper } from './sweep/expiry.sweeper';
+
+function createReservasMetrics(
+  db: ReservasDatabase,
+  logger: Logger,
+): ServiceMetrics {
+  const metrics = createServiceMetrics({ service: 'reservas', logger });
+  metrics.gauge({
+    name: 'ticketera_active_holds',
+    help: 'Retenciones activas, por estado',
+    labelNames: ['status'],
+    // Se lee de la base: el barrido, los reinicios y las réplicas desviarían un contador.
+    async read() {
+      const statuses = ['HELD', 'PAYMENT_PENDING'] as const;
+      const rows = await db
+        .selectFrom('reservations')
+        .select(['status', (eb) => eb.fn.countAll<string>().as('count')])
+        .where('status', 'in', statuses)
+        .groupBy('status')
+        .execute();
+      return statuses.map((status) => ({
+        labels: { status },
+        value: Number(rows.find((row) => row.status === status)?.count ?? 0),
+      }));
+    },
+  });
+  return metrics;
+}
 
 @Module({
   controllers: [HealthController, SeatStatesController, ReservationsController],
@@ -69,6 +102,12 @@ export class AppModule {
         {
           provide: REDIS,
           useFactory: () => new ReservasRedis(config.REDIS_URL),
+        },
+        {
+          provide: SERVICE_METRICS,
+          inject: [ReservasDatabase, PinoLogger],
+          useFactory: (db: ReservasDatabase, logger: PinoLogger) =>
+            createReservasMetrics(db, logger.logger),
         },
         {
           provide: AMQP_CONNECTION,
@@ -136,12 +175,14 @@ export class AppModule {
             AMQP_CONNECTION,
             PaymentResultHandler,
             PinoLogger,
+            SERVICE_METRICS,
           ],
           useFactory: (
             db: ReservasDatabase,
             connection: AmqpConnectionManager | null,
             handler: PaymentResultHandler,
             logger: PinoLogger,
+            metrics: ServiceMetrics,
           ) =>
             new MessagingRuntime(
               config,
@@ -149,6 +190,7 @@ export class AppModule {
               connection,
               handler,
               logger.logger,
+              metrics,
             ),
         },
         {
