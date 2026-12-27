@@ -28,7 +28,8 @@ export function BreakerBadge({ breaker, instanceId }: { breaker: DemoBreaker; in
       </p>
       {breaker === 'open' && (
         <p className={styles.note}>
-          Protege la pasarela y es compartido: por unos 15 s, los pagos de todos fallan rápido.
+          Protege la pasarela: por unos 15 s rechaza pagos al instante. Las fallas de la demo tienen su
+          propio circuito y no frenan las compras normales.
         </p>
       )}
     </div>

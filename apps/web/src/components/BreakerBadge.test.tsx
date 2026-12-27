@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { BreakerBadge } from './BreakerBadge';
 
-const OPEN_NOTE = 'Protege la pasarela y es compartido: por unos 15 s, los pagos de todos fallan rápido.';
+const OPEN_NOTE = 'Protege la pasarela: por unos 15 s rechaza pagos al instante. '
+  + 'Las fallas de la demo tienen su propio circuito y no frenan las compras normales.';
 
 it.each([
   ['closed', 'Circuito cerrado'],
