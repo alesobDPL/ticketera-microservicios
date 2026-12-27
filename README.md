@@ -69,8 +69,8 @@ docker compose down -v
 **Un pago que llega tarde**
 
 1. Vuelve a Eventos, abre otro evento y, en la consola, activa **Lentitud**. El panel sigue mostrando la compra anterior hasta que empieces esta.
-2. Retén un asiento y, antes de pagar, deja a la vista el botón **Vencer reserva ya**.
-3. Paga y, cuando veas **Intento 1 de 4: timeout**, pulsa ese botón. Tienes unos 7 segundos.
+2. Retén un asiento y paga.
+3. En cuanto veas **Intento 1 de 4: timeout**, pulsa **Vencer reserva ya**, debajo del log (baja hasta él si no se ve). Tienes unos 7 segundos: si llegas tarde, el pago se aprueba; espera 30 segundos y repite.
 4. La reserva vence, el cobro se aprueba después y la pantalla termina en **Venció; el cobro fue reembolsado**.
 
 «Lentitud» se apaga sola a los 2 minutos, o al pulsarla otra vez.
