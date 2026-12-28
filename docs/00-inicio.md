@@ -10,7 +10,7 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 - **Lote en curso:** ninguno (encargos hasta E118).
 - **Último avance:** (2026-12-28) Demo instalada en el servidor compartido: prueba pública 9 de 9, vigilante de disco y reinicio diario a las 05:00 activos.
 - **Bloqueos:** ninguno. En este equipo no hay PowerShell y `test:visual` falla solo por el dibujo de letras (referencias de otro sistema). Para F9: circuito por vía (**Aprobado 2026-12-27**); N3 y orden de despliegue, ver [hoja de ruta](hoja-de-ruta.md).
-- **Siguiente paso:** Ver la demo después del primer reinicio nocturno; aviso en Uptime Kuma (con sí); HSTS tras dos noches en verde.
+- **Siguiente paso:** Ver la demo después del primer reinicio nocturno (ya la vigila Uptime Kuma); HSTS tras dos noches en verde.
 - **Última bitácora:** [2026-12-27-1540-f8-pausa](privado/bitacora/2026-12-27-1540-f8-pausa.md)
 
 Los encargos E1 a E107 están integrados. Su detalle vive en cada uno.
