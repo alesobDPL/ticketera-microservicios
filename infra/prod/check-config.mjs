@@ -14,7 +14,11 @@ const FIXED_VALUES = {
     TRUST_PROXY: 'true',
     FIXED_LOGIN_ENABLED: 'false',
     LOAD_USERS_COUNT: '0',
+    RATE_LIMIT_WRITE_IP: '120/60',
+    RATE_LIMIT_WRITE_GLOBAL: '600/60',
+    RATE_LIMIT_GUEST_DAILY: '30/86400',
   },
+  reservas: { SEATS_PER_IP_MAX: '36' },
   web: { FIXED_LOGIN_ENABLED: 'false' },
 };
 

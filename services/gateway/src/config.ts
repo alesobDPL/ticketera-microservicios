@@ -3,11 +3,18 @@ import { z } from 'zod';
 const flag = z
   .stringbool({ truthy: ['true'], falsy: ['false'] })
   .default(false);
-const rateLimit = z.string().refine((value) => {
+function isRateLimit(value: string): boolean {
   if (value !== value.trim() || !/^[1-9]\d*\/[1-9]\d*$/.test(value))
     return false;
   return value.split('/').every((part) => Number.isSafeInteger(Number(part)));
-});
+}
+
+const rateLimit = z.string().refine(isRateLimit);
+// Tope que además se puede apagar con 0.
+const cap = z
+  .string()
+  .refine((value) => value === '0' || isRateLimit(value))
+  .default('0');
 
 const configSchema = z
   .object({
@@ -52,6 +59,9 @@ const configSchema = z
     RATE_LIMIT_WRITE: rateLimit.default('30/60'),
     RATE_LIMIT_READ: rateLimit.default('300/60'),
     RATE_LIMIT_DEMO: rateLimit.default('10/60'),
+    RATE_LIMIT_WRITE_GLOBAL: cap,
+    RATE_LIMIT_GUEST_DAILY: cap,
+    RATE_LIMIT_WRITE_IP: cap,
     // Espera entre cobros con falla de un mismo comprador; 0 la apaga.
     DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: z.coerce
       .number()

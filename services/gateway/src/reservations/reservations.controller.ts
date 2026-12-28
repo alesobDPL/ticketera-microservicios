@@ -1,4 +1,4 @@
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   Body,
   Controller,
@@ -7,9 +7,11 @@ import {
   Headers,
   HttpCode,
   HttpException,
+  Inject,
   Param,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -30,7 +32,9 @@ import { RequireSessionGuard } from '../auth/require-session.guard';
 import type { SessionUser } from '../auth/session.service';
 import { UsersRepository } from '../auth/users.repository';
 import { EventosClient } from '../catalog/eventos.client';
+import { GATEWAY_CONFIG, type GatewayConfig } from '../config';
 import { DemoFaultReader } from '../demo/demo-fault.reader';
+import { clientKey } from '../rate-limit/client-key';
 import { RateLimit } from '../rate-limit/rate-limit.decorator';
 import { ReservasClient } from './reservas.client';
 import { proxyReservas, reservationError } from './reservas-proxy';
@@ -44,6 +48,7 @@ export class ReservationsController {
     private readonly users: UsersRepository,
     private readonly demoFault: DemoFaultReader,
     private readonly logger: PinoLogger,
+    @Inject(GATEWAY_CONFIG) private readonly config: GatewayConfig,
   ) {}
 
   @Post()
@@ -52,6 +57,7 @@ export class ReservationsController {
     @Body() body: unknown,
     @CurrentUser() session: SessionUser,
     @CorrelationId() correlationId: string,
+    @Req() incoming: IncomingMessage,
   ): Promise<ReservationResponse> {
     const request = CreateHoldRequestSchema.safeParse(body);
     if (!request.success) throw reservationError('invalid_request');
@@ -75,6 +81,8 @@ export class ReservationsController {
       eventId: detail.event.id,
       buyer,
       event: detail.event,
+      // La calcula `gateway`: la que mande el visitante ya se descartó.
+      clientKey: clientKey(incoming, this.config),
     });
     return proxyReservas(
       this.reservas.createHold(internalRequest, {

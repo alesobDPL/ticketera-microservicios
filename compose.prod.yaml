@@ -93,6 +93,8 @@ services:
     <<: *built
     image: ticketera-demo/reservas:${RELEASE:?}
     ports: !reset []
+    environment:
+      SEATS_PER_IP_MAX: "36"
     deploy: *nest-limits
 
   pasarela-simulada:
@@ -119,6 +121,9 @@ services:
       TRUST_PROXY: "true"
       FIXED_LOGIN_ENABLED: "false"
       LOAD_USERS_COUNT: "0"
+      RATE_LIMIT_WRITE_IP: "120/60"
+      RATE_LIMIT_WRITE_GLOBAL: "600/60"
+      RATE_LIMIT_GUEST_DAILY: "30/86400"
     deploy:
       resources:
         limits:

@@ -14,6 +14,13 @@ const configSchema = z.object({
   SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(5000),
   PAYMENT_WINDOW_SECONDS: z.coerce.number().int().positive().default(120),
   GUEST_PURCHASE_TTL_MIN: z.coerce.number().int().min(0).default(30),
+  // Asientos retenidos o comprados por IP; 0 apaga el tope. Vacío no vale 0.
+  SEATS_PER_IP_MAX: z
+    .string()
+    .regex(/^(0|[1-9]\d*)$/)
+    .default('0')
+    .transform(Number)
+    .pipe(z.int()),
   OUTBOX_RELAY_INTERVAL_MS: z.coerce.number().int().positive().default(500),
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
   OUTBOX_RELAY_ENABLED: z
@@ -25,6 +32,7 @@ const configSchema = z.object({
     .default('info'),
 });
 
+export const RESERVAS_CONFIG = Symbol('RESERVAS_CONFIG');
 export type ReservasConfig = z.infer<typeof configSchema>;
 
 export function readPaymentWindowSeconds(): number {

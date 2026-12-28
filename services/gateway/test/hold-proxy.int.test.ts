@@ -182,6 +182,7 @@ describe('proxy de reservas', () => {
         ...hold,
         buyer: { name: 'Otro comprador' },
         event: { priceClp: 1 },
+        clientKey: 'f'.repeat(64),
       })
       .expect(201, reservation);
     const expected: InternalCreateHoldRequest = {
@@ -192,8 +193,10 @@ describe('proxy de reservas', () => {
         startsAt: event.startsAt,
         priceClp: event.priceClp,
       },
+      clientKey: expect.stringMatching(/^[0-9a-f]{64}$/),
     };
     expect(forwardedBody).toEqual(expected);
+    expect(forwardedBody).not.toMatchObject({ clientKey: 'f'.repeat(64) });
     expect(headers?.[INTERNAL_USER_HEADER]).toBe(buyer.id);
     expect(headers?.[CORRELATION_HEADER]).toBe(
       response.get(CORRELATION_HEADER),

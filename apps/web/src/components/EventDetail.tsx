@@ -230,8 +230,10 @@ export function EventDetail({ eventId, fixedLoginEnabled = false }: { eventId: s
       if (redirectIfUnauthorized(error)) return;
       const parsed = ApiErrorSchema.safeParse(error);
       const seconds = parsed.success ? parsed.data.error.retryAfterSeconds : undefined;
+      const code = parsed.success ? parsed.data.error.code : undefined;
       let message = fallback;
-      if (seconds !== undefined) message = `Demasiados intentos. Prueba de nuevo en ${seconds} s`;
+      if (code === 'guest_limit_reached' || code === 'ip_seat_limit') message = ERROR_CODES[code].message;
+      else if (seconds !== undefined) message = `Demasiados intentos. Prueba de nuevo en ${seconds} s`;
       else if (paymentReservationId && error instanceof TypeError) message = 'Sin conexión.';
       setActionError({ message, paymentReservationId });
     } finally {

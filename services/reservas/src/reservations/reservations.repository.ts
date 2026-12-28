@@ -32,6 +32,7 @@ export class ReservationsRepository {
     request: InternalCreateHoldRequest,
     correlationId: string,
     totalClp: number,
+    clientKey: string | null,
   ) {
     const { eventId, buyer, event } = request;
     return trx
@@ -50,9 +51,43 @@ export class ReservationsRepository {
         expires_at: sql<Date>`now() + ${HOLD_MINUTES}::int * interval '1 minute'`,
         total_clp: totalClp,
         correlation_id: correlationId,
+        client_key: clientKey,
       })
       .returning(reservationColumns)
       .executeTakeFirstOrThrow();
+  }
+
+  // Pone en fila los pedidos de una misma IP hasta el fin de la transacción.
+  async lockClient(
+    trx: Transaction<Database>,
+    clientKey: string,
+  ): Promise<void> {
+    await sql`select pg_advisory_xact_lock(hashtextextended(${clientKey}, 0))`.execute(
+      trx,
+    );
+  }
+
+  // Asientos retenidos o comprados: se cuentan, no hay contador que descuadrar.
+  async countClientSeats(
+    trx: Transaction<Database>,
+    clientKey: string,
+  ): Promise<number> {
+    const { count } = await trx
+      .selectFrom('reservation_seats')
+      .innerJoin(
+        'reservations',
+        'reservations.id',
+        'reservation_seats.reservation_id',
+      )
+      .select(sql<number>`count(*)::int`.as('count'))
+      .where('reservations.client_key', '=', clientKey)
+      .where('reservations.status', 'in', [
+        'HELD',
+        'PAYMENT_PENDING',
+        'CONFIRMED',
+      ])
+      .executeTakeFirstOrThrow();
+    return count;
   }
 
   findById(userId: string, id: string) {
@@ -86,8 +121,9 @@ export class ReservationsRepository {
   async findBlockingId(
     userId: string,
     eventId: string,
+    connection: Kysely<Database> = this.db,
   ): Promise<string | undefined> {
-    const reservation = await this.db
+    const reservation = await connection
       .selectFrom('reservations')
       .select('id')
       .where('event_id', '=', eventId)
