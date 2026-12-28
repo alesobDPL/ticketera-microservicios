@@ -18,7 +18,7 @@ x-service: &service
   # Cada comprobación de salud gasta CPU y aquí su resultado solo se usa al arrancar (`depends_on` y
   # `up --wait`): lentas en marcha, rápidas al arrancar. El `test` y el `timeout` son los de cada servicio.
   healthcheck: &healthcheck
-    interval: 60s
+    interval: 120s
     start_interval: 2s
     start_period: 100s
     retries: 3
