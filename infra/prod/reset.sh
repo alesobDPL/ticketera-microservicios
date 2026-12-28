@@ -44,6 +44,8 @@ compose config --quiet 2>/dev/null ||
   fail "la configuración de Compose no es válida (¿.env incompleto o sin RELEASE?); no se borró nada."
 docker network inspect ticketera-edge >/dev/null 2>&1 ||
   fail "falta la red ticketera-edge; no se borró nada."
+find_missing_images || fail "no se pudo leer la lista de imágenes; no se borró nada."
+[ -z "$MISSING_IMAGES" ] || fail "faltan imágenes: $MISSING_IMAGES; no se borró nada."
 
 start() {
   compose up -d --wait --wait-timeout 300 --no-build

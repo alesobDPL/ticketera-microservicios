@@ -31,3 +31,14 @@ compose() {
   docker compose -p "$PROJECT" --project-directory "$ROOT" --env-file "$ROOT/.env" \
     -f "$ROOT/compose.yaml" -f "$ROOT/compose.prod.yaml" "$@"
 }
+
+# Deja en MISSING_IMAGES las imágenes de la pila que no están en este equipo, separadas por espacios.
+# Devuelve 1 si no pudo leer la lista. Usa compose.
+find_missing_images() {
+  MISSING_IMAGES=
+  images=$(compose config --images 2>/dev/null) || return 1
+  [ -n "$images" ] || return 1
+  for image in $images; do
+    docker image inspect "$image" >/dev/null 2>&1 || MISSING_IMAGES="${MISSING_IMAGES:+$MISSING_IMAGES }$image"
+  done
+}
