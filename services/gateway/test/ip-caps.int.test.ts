@@ -272,6 +272,7 @@ describe('topes globales y por IP de gateway', () => {
 
   it('limita los invitados de una IP por día sin gastar el cupo con los ya rechazados', async () => {
     await freshWindow(86400);
+    await freshWindow(600);
     await enter().expect(201);
     await enter().expect(201);
     await enter()
