@@ -1,9 +1,17 @@
 # Producción: se usa siempre encima de compose.yaml. No publica puertos, fija la configuración segura
-# y pone límites. El proxy HTTPS es otro proyecto (infra/proxy) y solo alcanza a `web`.
+# y pone límites. El proxy HTTPS es otro proyecto (infra/proxy) y solo alcanza a `web`. Si el servidor ya
+# tiene un proxy en el sistema, compose.host-proxy.yaml publica `web` solo en 127.0.0.1.
 # Requiere Docker Compose 2.24.4 o posterior por `!reset`.
 name: ticketera-demo
 
+# La demo cede ante lo que comparta el servidor: si falta memoria, el sistema la cierra antes, y con la
+# CPU disputada recibe un cuarto de lo que un contenedor sin ajustar.
+x-priority: &priority
+  oom_score_adj: 500
+  cpu_shares: 256
+
 x-service: &service
+  <<: *priority
   restart: unless-stopped
   logging: &logging
     driver: json-file
@@ -16,18 +24,13 @@ x-built: &built
   <<: *service
   pull_policy: never
 
-# Los límites suman unos 3,2 GB con el proxy.
+# Los límites de memoria de lo que queda en marcha suman 2240 MB. Al arrancar se suman 128 MB de
+# rabbitmq-setup, y con el proxy propio (infra/proxy) otros 128 MB.
 x-nest-limits: &nest-limits
   resources:
     limits:
-      memory: 256M
+      memory: 192M
       cpus: "0.5"
-
-x-store-limits: &store-limits
-  resources:
-    limits:
-      memory: 512M
-      cpus: "1"
 
 x-small-limits: &small-limits
   resources:
@@ -39,7 +42,11 @@ services:
   postgres:
     <<: *service
     ports: !reset []
-    deploy: *store-limits
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "1"
 
   rabbitmq:
     <<: *service
@@ -49,10 +56,15 @@ services:
     hostname: rabbitmq
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
-    deploy: *store-limits
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+          cpus: "1"
 
   # Termina al crear los usuarios: no se reinicia.
   rabbitmq-setup:
+    <<: *priority
     restart: "no"
     logging: *logging
     deploy:
@@ -107,7 +119,11 @@ services:
       TRUST_PROXY: "true"
       FIXED_LOGIN_ENABLED: "false"
       LOAD_USERS_COUNT: "0"
-    deploy: *nest-limits
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
 
   web:
     <<: *built
@@ -129,7 +145,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 384M
+          memory: 256M
           cpus: "1"
 
   # Del perfil `ops`, que producción no usa; aun activado no publica puertos.

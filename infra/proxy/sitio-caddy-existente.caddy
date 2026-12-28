@@ -1,0 +1,49 @@
+# Sitio de la demo para un Caddy que ya corre en el servidor, fuera de Docker. Cumple lo mismo que
+# Caddyfile. No lleva bloque global: se importa desde la configuración del servidor.
+# Antes de usarlo: cambiar el dominio de ejemplo y tener `web` en 127.0.0.1:3200 (WEB_LOCAL_PORT=3200).
+# Antes de recargar: caddy validate --config <archivo principal del servidor> --adapter caddyfile
+
+# Nombre propio, para no chocar con los fragmentos de otros sitios.
+(ticketera_demo_headers) {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		# HSTS apagado. Con el dominio y el certificado estables (dos noches en verde), subir a
+		# max-age=2592000 (30 días).
+		Strict-Transport-Security "max-age=0"
+		# Al final, para sustituir lo que mande `web` en vez de duplicarlo.
+		defer
+	}
+}
+
+demo.example.com {
+	import ticketera_demo_headers
+
+	request_body {
+		max_size 1MB
+	}
+
+	# Todo va a `web`, que reenvía /api/* a `gateway`.
+	reverse_proxy 127.0.0.1:3200 {
+		# `gateway` limita por la última IP de esta cabecera: se sobrescribe, nunca se añade. Con otro proxy
+		# o CDN delante de Caddy, esta sería su IP y todos los visitantes compartirían un cupo.
+		header_up X-Forwarded-For {remote_host}
+		# La consola en vivo llega sin acumularse.
+		flush_interval -1
+		transport http {
+			dial_timeout 3s
+		}
+	}
+
+	handle_errors {
+		# El filtro va aquí dentro, y no en `handle_errors`, para servir también en Caddy anterior a 2.8.
+		@reinicio expression `{err.status_code} in [502, 503, 504]`
+		handle @reinicio {
+			import ticketera_demo_headers
+			header Retry-After 120
+			header Content-Type "text/plain; charset=utf-8"
+			respond "La demo se está reiniciando. Vuelve en unos minutos." 503
+		}
+	}
+}
