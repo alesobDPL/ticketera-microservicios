@@ -34,6 +34,26 @@ services:
       timeout: 3s
       retries: 20
 
+  # Crea los usuarios de cada servicio y termina. La credencial de administración no llega a ellos.
+  rabbitmq-setup:
+    image: node:22-alpine
+    user: node
+    command: ["node", "/setup/setup.mjs"]
+    environment:
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      GATEWAY_MQ_PASSWORD: ${GATEWAY_MQ_PASSWORD}
+      EVENTOS_MQ_PASSWORD: ${EVENTOS_MQ_PASSWORD}
+      RESERVAS_MQ_PASSWORD: ${RESERVAS_MQ_PASSWORD}
+      PAGOS_MQ_PASSWORD: ${PAGOS_MQ_PASSWORD}
+      ENTRADAS_MQ_PASSWORD: ${ENTRADAS_MQ_PASSWORD}
+      PASARELA_MQ_PASSWORD: ${PASARELA_MQ_PASSWORD}
+    volumes:
+      - ./infra/rabbitmq:/setup:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     ports:
@@ -58,11 +78,13 @@ services:
       PORT: "4001"
       DATABASE_URL: postgres://eventos:${EVENTOS_DB_PASSWORD}@postgres:5432/eventos_db
       SEED_FILE: /app/infra/seed/catalog.json
-      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_URL: amqp://eventos:${EVENTOS_MQ_PASSWORD}@rabbitmq:5672
       LOG_LEVEL: ${LOG_LEVEL}
     ports:
       - "127.0.0.1:4001:4001"
     depends_on:
+      rabbitmq-setup:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     healthcheck:
@@ -79,13 +101,19 @@ services:
       PORT: "4002"
       DATABASE_URL: postgres://reservas:${RESERVAS_DB_PASSWORD}@postgres:5432/reservas_db
       REDIS_URL: redis://redis:6379
-      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_URL: amqp://reservas:${RESERVAS_MQ_PASSWORD}@rabbitmq:5672
       SEED_FILE: /app/infra/seed/catalog.json
       GUEST_PURCHASE_TTL_MIN: ${GUEST_PURCHASE_TTL_MIN:-30}
+      SEATS_PER_IP_MAX: ${SEATS_PER_IP_MAX:-0}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "127.0.0.1:4002:4002"
     depends_on:
+      rabbitmq-setup:
+        condition: service_completed_successfully
+      # En el primer arranque pagos crea pagos.demo: un cobro publicado antes se perdería.
+      pagos:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       redis:
@@ -104,8 +132,11 @@ services:
       dockerfile: services/pasarela-simulada/Dockerfile
     environment:
       PORT: "4010"
-      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_URL: amqp://pasarela-simulada:${PASARELA_MQ_PASSWORD}@rabbitmq:5672
       LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      rabbitmq-setup:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$PORT/health/live"]
       interval: 5s
@@ -119,11 +150,13 @@ services:
     environment:
       PORT: "4003"
       DATABASE_URL: postgres://pagos:${PAGOS_DB_PASSWORD}@postgres:5432/pagos_db
-      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_URL: amqp://pagos:${PAGOS_MQ_PASSWORD}@rabbitmq:5672
       PASARELA_URL: http://pasarela-simulada:4010
       PASARELA_TIMEOUT_MS: ${PASARELA_TIMEOUT_MS:-2000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
+      rabbitmq-setup:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       rabbitmq:
@@ -143,11 +176,13 @@ services:
     environment:
       PORT: "4004"
       DATABASE_URL: postgres://entradas:${ENTRADAS_DB_PASSWORD}@postgres:5432/entradas_db
-      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_URL: amqp://entradas-avisos:${ENTRADAS_MQ_PASSWORD}@rabbitmq:5672
       SMTP_URL: smtp://mailpit:1025
       TICKET_HMAC_SECRET: ${TICKET_HMAC_SECRET}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
+      rabbitmq-setup:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       rabbitmq:
@@ -168,7 +203,7 @@ services:
       PORT: "4000"
       DATABASE_URL: postgres://gateway:${GATEWAY_DB_PASSWORD}@postgres:5432/gateway_db
       REDIS_URL: redis://redis:6379
-      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+      RABBITMQ_URL: amqp://gateway:${GATEWAY_MQ_PASSWORD}@rabbitmq:5672
       EVENTOS_URL: http://eventos:4001
       EVENTOS_TIMEOUT_MS: ${EVENTOS_TIMEOUT_MS}
       RESERVAS_URL: http://reservas:4002
@@ -186,7 +221,10 @@ services:
       RATE_LIMIT_WRITE: ${RATE_LIMIT_WRITE:-30/60}
       RATE_LIMIT_READ: ${RATE_LIMIT_READ:-300/60}
       RATE_LIMIT_DEMO: ${RATE_LIMIT_DEMO:-10/60}
-      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: ${DEMO_FAULT_CHARGE_COOLDOWN_SECONDS:-30}
+      RATE_LIMIT_WRITE_IP: ${RATE_LIMIT_WRITE_IP:-0}
+      RATE_LIMIT_WRITE_GLOBAL: ${RATE_LIMIT_WRITE_GLOBAL:-0}
+      RATE_LIMIT_GUEST_DAILY: ${RATE_LIMIT_GUEST_DAILY:-0}
+      DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: ${DEMO_FAULT_CHARGE_COOLDOWN_SECONDS:-10}
       DEMO_STREAM_MAX_AGE_SECONDS: ${DEMO_STREAM_MAX_AGE_SECONDS:-900}
       DEMO_STREAMS_MAX: ${DEMO_STREAMS_MAX:-200}
       DEMO_STREAMS_PER_IP: ${DEMO_STREAMS_PER_IP:-30}
@@ -196,6 +234,8 @@ services:
     ports:
       - "127.0.0.1:4000:4000"
     depends_on:
+      rabbitmq-setup:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:

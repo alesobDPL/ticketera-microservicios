@@ -20,7 +20,7 @@ import {
   ReservationResponseSchema,
 } from '@ticketera/contracts';
 import { SERVICE_METRICS, type ServiceMetrics } from '@ticketera/observability';
-import { connect } from 'amqplib';
+import { connect, type ChannelModel } from 'amqplib';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { readConfig } from '../src/config';
@@ -110,6 +110,30 @@ describe('Métricas de reservas', () => {
     return { held: value('HELD'), pending: value('PAYMENT_PENDING') };
   }
 
+  // `checkQueue` sobre una cola que aún no existe da 404 y RabbitMQ cierra ese canal:
+  // cada intento usa uno propio.
+  async function waitForConsumer(
+    broker: ChannelModel,
+    queue: string,
+    deadline: number,
+  ) {
+    for (;;) {
+      const channel = await broker.createChannel();
+      // Sin oyente, el cierre por el 404 sería un error sin atender.
+      channel.on('error', () => {});
+      try {
+        if ((await channel.checkQueue(queue)).consumerCount > 0) return;
+      } catch (error) {
+        if ((error as { code?: number }).code !== 404) throw error;
+      } finally {
+        // Tras el 404 ya está cerrado.
+        await channel.close().catch(() => {});
+      }
+      if (Date.now() > deadline) throw new Error('Sin consumidor');
+      await delay(50);
+    }
+  }
+
   it('publica las dos series en 0 sin reservas', async () => {
     expect(await activeHolds()).toEqual({ held: 0, pending: 0 });
   });
@@ -166,13 +190,10 @@ describe('Métricas de reservas', () => {
   it('cuenta el resultado de los mensajes consumidos', async () => {
     const broker = await connect(rabbit!.getAmqpUrl());
     try {
-      const channel = await broker.createConfirmChannel();
       const deadline = Date.now() + 20_000;
       // La cola ya existe cuando el consumidor de la aplicación está listo.
-      while ((await channel.checkQueue('reservas.events')).consumerCount < 1) {
-        if (Date.now() > deadline) throw new Error('Sin consumidor');
-        await delay(50);
-      }
+      await waitForConsumer(broker, 'reservas.events', deadline);
+      const channel = await broker.createConfirmChannel();
       channel.sendToQueue('reservas.events', Buffer.from('no es JSON'));
       await channel.waitForConfirms();
 

@@ -71,6 +71,11 @@ export const InternalCreateHoldRequestSchema =
       email: z.email(),
     }),
     event: EventSeedSchema.pick({ name: true, startsAt: true, priceClp: true }),
+    // Huella de la IP que calcula `gateway`; va en el cuerpo porque las cabeceras se registran.
+    clientKey: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
   });
 
 export type ReservationStatus = z.infer<typeof ReservationStatusSchema>;

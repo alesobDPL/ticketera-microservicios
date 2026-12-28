@@ -7,7 +7,6 @@ import {
 import { sql } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { ReservasDatabase } from '../src/db/database';
-import { migrateDatabase } from '../src/db/migrate';
 import * as reservationsMigration from '../src/db/migrations/0001_reservations';
 import * as paymentsMigration from '../src/db/migrations/0002_payments';
 import { seedSeats } from '../src/seats/seed';
@@ -93,7 +92,8 @@ describe('Migración 0002 de reservas', () => {
     }
 
     before = await snapshot(db);
-    await migrateDatabase(db);
+    const upgrade = await migrator.migrateTo('0002_payments');
+    if (upgrade.error) throw upgrade.error;
   });
 
   afterAll(async () => {

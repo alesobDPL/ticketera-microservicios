@@ -23,6 +23,9 @@ const SLOW_ROUND_LIMIT_MS = 10_000;
 const ABUSE_MS = 120_000;
 const ABUSE_CYCLE_MS = 9_000;
 const BUY_EVERY_MS = 10_000;
+// El circuito de demo se cierra solo 60 s después de abrirse.
+const CIRCUITS_TIMEOUT_MS = 75_000;
+const LANES = ['normal', 'demo'];
 const SESSION_COOKIE = 'ticketera_session=';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const composeEnvArgs = existsSync(new URL('.env', ROOT)) || process.env.COMPOSE_ENV_FILES
@@ -235,11 +238,19 @@ async function replicaMetrics({ id, instanceId }) {
     `La réplica ${instanceId} de pagos no respondió /metrics`));
 }
 
-async function circuitOf(replica) {
+// Cada réplica tiene un circuito para los cobros normales y otro para los de la demo con falla.
+async function circuitOf(replica, lane) {
   const metrics = await replicaMetrics(replica);
-  const current = metrics.find((m) => m.name === 'ticketera_circuit_state' && m.value === 1);
-  if (!current) throw new CheckFailure(`La réplica ${replica.instanceId} no publica el estado de su circuito.`);
+  const current = metrics.find((m) => m.name === 'ticketera_circuit_state' && m.labels.lane === lane && m.value === 1);
+  if (!current) {
+    throw new CheckFailure(`La réplica ${replica.instanceId} no publica el estado de su circuito ${lane}.`);
+  }
   return current.labels.state;
+}
+
+// Lo que muestra la consola: abierto pesa más que semiabierto, y este más que cerrado.
+function worstState(states) {
+  return ['open', 'half_open'].find((state) => states.includes(state)) ?? 'closed';
 }
 
 async function chargesProcessed(replica) {
@@ -249,16 +260,18 @@ async function chargesProcessed(replica) {
     .reduce((sum, m) => sum + m.value, 0);
 }
 
-// Un circuito semiabierto solo se cierra con un cobro: se compra hasta que todos queden cerrados.
+// El circuito normal semiabierto solo se cierra con un cobro: se compra hasta que quede cerrado.
+// El de demo no lo cierran las compras normales: se espera a que se cierre solo.
 async function closeBreakers() {
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const replicas = await pagosReplicas();
-    let states;
+    let normal;
     await waitUntil(async () => {
-      states = await Promise.all(replicas.map(circuitOf));
-      return !states.includes('open');
-    }, 30_000, 'que ningún circuito de pagos siga abierto');
-    if (states.every((state) => state === 'closed')) return;
+      normal = await Promise.all(replicas.map((replica) => circuitOf(replica, 'normal')));
+      const demo = await Promise.all(replicas.map((replica) => circuitOf(replica, 'demo')));
+      return !normal.includes('open') && demo.every((state) => state === 'closed');
+    }, CIRCUITS_TIMEOUT_MS, 'que el circuito normal no siga abierto y el de demo se cierre solo');
+    if (normal.every((state) => state === 'closed')) return;
     await purchase(guests[1]);
   }
   throw new CheckFailure('No se pudieron cerrar los circuitos de pagos.');
@@ -565,8 +578,8 @@ async function metricsEndpoints() {
         !has('http_request_duration_seconds_count') && 'http_request_duration_seconds_count',
       service === 'reservas' && !['HELD', 'PAYMENT_PENDING'].every(
         (status) => has('ticketera_active_holds', { status })) && 'ticketera_active_holds',
-      service === 'pagos' && !['closed', 'open', 'half_open'].every(
-        (state) => has('ticketera_circuit_state', { state })) && 'ticketera_circuit_state',
+      service === 'pagos' && !LANES.every((lane) => ['closed', 'open', 'half_open'].every(
+        (state) => has('ticketera_circuit_state', { lane, state }))) && 'ticketera_circuit_state',
     ].filter(Boolean);
     if (missing.length) throw new CheckFailure(`A ${label} le faltan métricas: ${missing.join(', ')}.`);
   }
@@ -631,7 +644,9 @@ async function oneOpenCircuit() {
   const state = await waitForState(view, (current) =>
     pagosRows(current).map((row) => row.breaker).sort().join() === 'closed,open',
   12_000, 'un circuito open y el otro closed', mark);
-  const measured = await Promise.all(replicas.map(circuitOf));
+  const lanes = await Promise.all(replicas.map(
+    (replica) => Promise.all(LANES.map((lane) => circuitOf(replica, lane)))));
+  const measured = lanes.map(worstState);
   await view.close();
   for (const [index, replica] of replicas.entries()) {
     const shown = pagosRows(state).find((row) => row.instanceId === replica.instanceId)?.breaker;
@@ -640,7 +655,9 @@ async function oneOpenCircuit() {
         `${measured[index]} en /metrics.`);
     }
   }
-  return `consola y /metrics: ${replicas.map((r, i) => `${r.instanceId}=${measured[i]}`).join(', ')}`;
+  const detail = replicas.map((replica, index) => `${replica.instanceId}=${measured[index]} ` +
+    `(${LANES.map((lane, position) => `${lane} ${lanes[index][position]}`).join(', ')})`);
+  return `consola y /metrics: ${detail.join(', ')}`;
 }
 
 async function replicaStopped() {
@@ -772,33 +789,38 @@ async function buyEvery(user, start) {
   return results;
 }
 
-async function abusePhase(mode, label) {
-  const [abuser, buyer] = guests;
+async function abusePhase(mode, label, abusers, buyer) {
   await closeBreakers();
   // Cada fase parte sin el enfriamiento que dejó la anterior.
-  await waitCooldown(abuser);
-  await setFault(abuser, mode);
+  for (const abuser of abusers) {
+    await waitCooldown(abuser);
+    await setFault(abuser, mode);
+  }
   const view = await openStream(buyer);
   const start = Date.now();
   const mark = view.events.length;
   // Si una de las partes falla, se espera a las otras antes de limpiar.
   const parts = await Promise.allSettled([
-    abuse(abuser, mode, start + ABUSE_MS),
     buyEvery(buyer, start),
     delay(ABUSE_MS).then(() => view.events.slice(mark).filter((event) => event.type === 'state')),
+    ...abusers.map((abuser) => abuse(abuser, mode, start + ABUSE_MS)),
   ]);
   const failed = parts.find((part) => part.status === 'rejected');
   if (failed) throw failed.reason;
-  const [attack, results, samples] = parts.map((part) => part.value);
+  const [results, samples, ...attacks] = parts.map((part) => part.value);
   await view.close();
-  await setFault(abuser, 'none');
-  if (!attack.accepted.length) throw new CheckFailure('El invitado insistente no logró iniciar ningún cobro con falla.');
+  for (const abuser of abusers) await setFault(abuser, 'none');
+  if (attacks.some((attack) => !attack.accepted.length)) {
+    throw new CheckFailure('Algún insistente no logró iniciar ningún cobro con falla.');
+  }
   if (!samples.length) throw new CheckFailure('La consola no entregó estados durante el abuso.');
+  const accepted = attacks.flatMap((attack) => attack.accepted);
+  const limited = attacks.reduce((sum, attack) => sum + attack.limited, 0);
   // Los cobros del abuso terminan antes de la fase siguiente.
-  const list = attack.accepted.map((id) => `'${id}'`).join(', ');
+  const list = accepted.map((id) => `'${id}'`).join(', ');
   await waitUntil(async () => Number(await pagosDatabase(
     `SELECT count(*) FROM charges WHERE reservation_id IN (${list}) AND status <> 'PENDING';`,
-  )) === attack.accepted.length, 60_000, 'el fin de los cobros del invitado insistente');
+  )) === accepted.length, 60_000, 'el fin de los cobros con falla insistentes');
 
   const approved = results.filter(({ reservation }) => reservation.status === 'CONFIRMED').length;
   const circuitOpen = results.filter(
@@ -807,21 +829,27 @@ async function abusePhase(mode, label) {
   const open = samples.filter((event) => pagosRows(event.state).some((row) => row.breaker === 'open')).length;
   const summary = `${label}: ${approved} de ${results.length} compras normales aprobadas, espera máxima ` +
     `${seconds(maxWait)}, ${circuitOpen} con circuit_open, circuito abierto ` +
-    `${Math.round((100 * open) / samples.length)} % del tiempo (cobros con falla del invitado: ` +
-    `${attack.accepted.length} iniciados y ${attack.limited} frenados)`;
-  return { summary, approved, total: results.length };
+    `${Math.round((100 * open) / samples.length)} % del tiempo (cobros con falla insistentes: ` +
+    `${accepted.length} iniciados y ${limited} frenados)`;
+  return { summary, approved, circuitOpen, total: results.length };
+}
+
+function requireAllApproved({ summary, approved, circuitOpen, total }) {
+  console.log(`  ${summary}`);
+  if (approved !== total || circuitOpen !== 0) {
+    throw new CheckFailure(`Debían aprobarse todas las compras normales, sin circuit_open. ${summary}.`);
+  }
 }
 
 async function insistentGuest() {
-  const slow = await abusePhase('slow', 'Con Lentitud');
-  console.log(`  ${slow.summary}`);
-  if (slow.approved !== slow.total) {
-    throw new CheckFailure(`Con Lentitud debían aprobarse todas las compras normales. ${slow.summary}.`);
-  }
-  const fail = await abusePhase('fail', 'Con Hacer fallar pagos');
-  console.log(`  ${fail.summary}`);
+  const [abuser, buyer] = guests;
+  requireAllApproved(await abusePhase('slow', 'Con Lentitud', [abuser], buyer));
+  requireAllApproved(await abusePhase('fail', 'Con Hacer fallar pagos', [abuser], buyer));
+  requireAllApproved(await abusePhase('fail', 'Con 4 insistentes a la vez en Hacer fallar pagos',
+    [...guests, bruno], ana));
   await closeBreakers();
-  return 'con Lentitud todas las compras normales se aprobaron; Hacer fallar pagos, solo medido';
+  return 'todas las compras normales se aprobaron: con un insistente en Lentitud o en ' +
+    'Hacer fallar pagos, y con 4 a la vez';
 }
 
 async function invariant() {

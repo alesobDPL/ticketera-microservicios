@@ -11,7 +11,7 @@ import {
 import type { AmqpConnectionManager } from 'amqp-connection-manager';
 import { LoggerModule, PinoLogger } from 'nestjs-pino';
 import type { Logger } from 'pino';
-import type { ReservasConfig } from './config';
+import { RESERVAS_CONFIG, type ReservasConfig } from './config';
 import { ReservasDatabase } from './db/database';
 import {
   HealthController,
@@ -95,6 +95,7 @@ export class AppModule {
         ),
       ],
       providers: [
+        { provide: RESERVAS_CONFIG, useValue: config },
         {
           provide: ReservasDatabase,
           useFactory: () => new ReservasDatabase(config.DATABASE_URL),

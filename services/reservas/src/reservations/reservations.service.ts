@@ -12,11 +12,17 @@ import {
   writeOutbox,
   type DemoTelemetry,
 } from '@ticketera/messaging';
-import { readPaymentWindowSeconds } from '../config';
-import { ReservasDatabase } from '../db/database';
+import type { Transaction } from 'kysely';
+import {
+  readPaymentWindowSeconds,
+  RESERVAS_CONFIG,
+  type ReservasConfig,
+} from '../config';
+import { ReservasDatabase, type Database } from '../db/database';
 import { AvailabilityCache } from '../seats/availability.cache';
 import { releaseSeats, SeatsRepository } from '../seats/seats.repository';
 import {
+  handleClientLockFailure,
   handleExpireFailure,
   handleHoldFailure,
   ReservationError,
@@ -67,6 +73,7 @@ export class ReservationsService {
 
   constructor(
     private readonly db: ReservasDatabase,
+    @Inject(RESERVAS_CONFIG) private readonly config: ReservasConfig,
     private readonly reservations: ReservationsRepository,
     private readonly seats: SeatsRepository,
     private readonly availability: AvailabilityCache,
@@ -79,6 +86,15 @@ export class ReservationsService {
     correlationId: string,
   ): Promise<ReservationResponse> {
     const { eventId, seatIds, event } = request;
+    // Con el tope apagado no hay turno ni cuenta, y la clave no se guarda.
+    let clientKey: string | null = null;
+    if (this.config.SEATS_PER_IP_MAX > 0) {
+      // Nunca se omite el tope en silencio.
+      if (!request.clientKey) {
+        throw new ReservationError({ code: 'invalid_request' });
+      }
+      clientKey = request.clientKey;
+    }
     for (;;) {
       let response: ReservationResponse;
       try {
@@ -86,6 +102,16 @@ export class ReservationsService {
           .transaction()
           .setIsolationLevel('read committed')
           .execute(async (trx) => {
+            // Antes de bloquear asientos, para no provocar interbloqueos.
+            if (clientKey !== null) {
+              await this.checkClientCap(
+                trx,
+                clientKey,
+                userId,
+                eventId,
+                seatIds.length,
+              );
+            }
             const locked = await this.seats.lockSeats(trx, eventId, seatIds);
             if (locked.length !== seatIds.length) {
               throw new ReservationError({ code: 'invalid_seats' });
@@ -109,6 +135,7 @@ export class ReservationsService {
               request,
               correlationId,
               computeTotal(event.priceClp, seats.length),
+              clientKey,
             );
             await this.seats.holdSeats(trx, reservation.id, eventId, seats);
             return reservationResponse(reservation, seats);
@@ -131,6 +158,33 @@ export class ReservationsService {
       await this.availability.invalidate([eventId]);
       return response;
     }
+  }
+
+  private async checkClientCap(
+    trx: Transaction<Database>,
+    clientKey: string,
+    userId: string,
+    eventId: string,
+    requested: number,
+  ): Promise<void> {
+    await this.reservations
+      .lockClient(trx, clientKey)
+      .catch(handleClientLockFailure);
+    // Sentencia aparte: solo una nueva ve lo que confirmó quien tenía el turno.
+    const taken = await this.reservations.countClientSeats(trx, clientKey);
+    if (taken + requested <= this.config.SEATS_PER_IP_MAX) return;
+
+    // Con una retención activa, `web` la recupera en vez de ver el tope.
+    const reservationId = await this.reservations.findBlockingId(
+      userId,
+      eventId,
+      trx,
+    );
+    throw new ReservationError(
+      reservationId
+        ? { code: 'active_hold_exists', reservationId }
+        : { code: 'ip_seat_limit' },
+    );
   }
 
   async getActive(

@@ -399,7 +399,7 @@ describe('Telemetría demo de pagos', () => {
     expect(open).toMatchObject({ health: 'up' });
     expect(open.queueDepth).not.toBeNull();
 
-    const next = chargeCommand('none');
+    const next = chargeCommand('fail');
     await publish(next);
     await settle(
       next.correlationId,
@@ -410,6 +410,15 @@ describe('Telemetría demo de pagos', () => {
       ['failed', 'Circuito abierto: no se llamó a la pasarela'],
     ]);
     expectIdentity(identityOf(next));
+
+    // La vía normal tiene su propio circuito: la compra sin falla se aprueba.
+    const normal = chargeCommand('none');
+    await publish(normal);
+    await settle(normal.correlationId, /^Intento 1 de 4: aprobado$|^Circuito/);
+    expect(summary(normal.correlationId)).toEqual([
+      ['started', 'Cobro iniciado'],
+      ['ok', 'Intento 1 de 4: aprobado'],
+    ]);
 
     await eventually(
       () => heartbeats().some((beat) => beat.breaker === 'half_open'),

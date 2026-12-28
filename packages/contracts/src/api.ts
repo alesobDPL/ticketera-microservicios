@@ -80,6 +80,20 @@ export const ERROR_CODES = {
     status: 429,
     message: 'Demasiados intentos. Prueba de nuevo en N s.',
   },
+  guest_limit_reached: {
+    status: 429,
+    message:
+      'Hoy ya entraron muchos invitados desde tu conexión. Prueba de nuevo mañana.',
+  },
+  ip_seat_limit: {
+    status: 409,
+    message:
+      'Desde tu conexión ya hay muchos asientos retenidos o comprados. Suelta una retención o prueba más tarde.',
+  },
+  limits_unavailable: {
+    status: 503,
+    message: 'No podemos atender tu solicitud ahora. Prueba de nuevo.',
+  },
   reservations_unavailable: {
     status: 503,
     message: 'Las reservas no están disponibles. Prueba de nuevo.',

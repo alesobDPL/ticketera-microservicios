@@ -156,7 +156,7 @@ describe('proxy de pago de reservas', () => {
   afterAll(async () => {
     client?.disconnect();
     await redis?.stop();
-  });
+  }, 30_000);
 
   it('exige sesión antes de pagar', async () => {
     const gateway = await startGateway();

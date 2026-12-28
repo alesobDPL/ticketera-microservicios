@@ -1,0 +1,8 @@
+# Solo para un servidor donde otro proxy, instalado en el sistema, ya usa los puertos 80 y 443: `web`
+# publica un puerto en 127.0.0.1 y nada más. Va encima de compose.yaml y compose.prod.yaml; deploy.sh y
+# reset.sh lo suman si .env trae WEB_LOCAL_PORT. El sitio para ese proxy, si es Caddy, está en
+# infra/proxy/sitio-caddy-existente.caddy.
+services:
+  web:
+    ports:
+      - "127.0.0.1:${WEB_LOCAL_PORT:?falta WEB_LOCAL_PORT en .env}:3000"

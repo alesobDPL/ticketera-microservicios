@@ -1,0 +1,9 @@
+[Unit]
+Description=Demo ticketera: reinicio diario a las 05:00 de Chile
+
+[Timer]
+# La zona va en OnCalendar: no depende de la del servidor y sigue el horario de verano.
+OnCalendar=*-*-* 05:00:00 America/Santiago
+
+[Install]
+WantedBy=timers.target

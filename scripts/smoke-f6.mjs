@@ -12,6 +12,8 @@ const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:4000';
 const HTTP_TIMEOUT_MS = 5_000;
 const PAYMENT_TIMEOUT_MS = 90_000;
 const TRACES_TIMEOUT_MS = 60_000;
+// El circuito de demo se cierra solo 60 s después de abrirse; las compras normales no lo cierran.
+const CIRCUIT_CLOSED_TIMEOUT_MS = 75_000;
 const POLL_INTERVAL_MS = 500;
 const SERVICES = ['gateway', 'eventos', 'reservas', 'pagos', 'entradas-avisos', 'pasarela-simulada'];
 const STEPS = ['reservas', 'pagos', 'entradas', 'avisos'];
@@ -255,6 +257,12 @@ function hasBreaker(state, breaker) {
   return rowsOf(state, 'pagos').some((row) => row.breaker === breaker);
 }
 
+// Un cobro lento con el circuito de demo semiabierto lo volvería a abrir: se exige cerrado.
+function waitForClosedCircuit(stream) {
+  return waitForState(stream, (state) => hasBreaker(state, 'closed'), CIRCUIT_CLOSED_TIMEOUT_MS,
+    'el circuito cerrado');
+}
+
 function allTraces(stream) {
   return stream.events.filter((event) => event.type === 'trace').map((event) => event.trace);
 }
@@ -320,7 +328,7 @@ async function pay(id, user) {
   });
   let response = await send([202, 429]);
   if (response.status === 429) {
-    // Con una falla activa, gateway acepta un cobro cada 30 s por comprador.
+    // Con una falla activa, gateway acepta un cobro cada 10 s por comprador.
     const seconds = Number(response.headers.get('retry-after')) || 30;
     await response.body?.cancel();
     console.log(`Enfriamiento de cobros con falla: se espera ${seconds + 1} s.`);
@@ -440,8 +448,8 @@ async function consoleShowsServices() {
   consoleA = await openStream(guestA);
   await waitForState(consoleA, allUp, 15_000, 'los 6 servicios y rabbitmq en up', 0);
   const elapsed = secondsSince(start);
-  // Un circuito abierto por una corrida anterior rechazaría la compra del paso 2.
-  await waitForState(consoleA, (state) => !hasBreaker(state, 'open'), 20_000, 'que el circuito deje de estar abierto');
+  // Un circuito de demo sin cerrar, de una corrida anterior, rechazaría el cobro lento del paso 3.
+  await waitForClosedCircuit(consoleA);
   return `6 servicios y rabbitmq en up en ${elapsed}`;
 }
 
@@ -473,7 +481,7 @@ async function slowPayment() {
 }
 
 async function expireDuringRetries() {
-  await waitForState(consoleA, (state) => hasBreaker(state, 'closed'), 10_000, 'el circuito cerrado');
+  await waitForClosedCircuit(consoleA);
   await setFault(guestA, 'slow');
   const { id, seatId } = await createHold(guestA);
   await pay(id, guestA);
@@ -617,6 +625,8 @@ async function serviceDown() {
 
 async function capacity() {
   const slowUsers = [guestA, ana, bruno];
+  // El paso 5 abrió el circuito de demo: las lentas lo necesitan cerrado.
+  await waitForClosedCircuit(consoleA);
   for (const user of slowUsers) await setFault(user, 'slow');
   await setFault(guestB, 'none');
   const slow = [];

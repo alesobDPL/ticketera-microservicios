@@ -82,3 +82,20 @@ test('publica los códigos de error del modo demo con su estado y mensaje', () =
     message: 'El modo demo no está disponible. Prueba de nuevo.',
   });
 });
+
+test('publica los códigos de error de los topes con su estado y mensaje', () => {
+  expect(ERROR_CODES.guest_limit_reached).toEqual({
+    status: 429,
+    message:
+      'Hoy ya entraron muchos invitados desde tu conexión. Prueba de nuevo mañana.',
+  });
+  expect(ERROR_CODES.ip_seat_limit).toEqual({
+    status: 409,
+    message:
+      'Desde tu conexión ya hay muchos asientos retenidos o comprados. Suelta una retención o prueba más tarde.',
+  });
+  expect(ERROR_CODES.limits_unavailable).toEqual({
+    status: 503,
+    message: 'No podemos atender tu solicitud ahora. Prueba de nuevo.',
+  });
+});

@@ -306,8 +306,6 @@ try {
   });
 
   await runCheck(5, 'Pago con RabbitMQ detenido y reiniciado', async () => {
-    // El fallo del chequeo 4 abre el circuito de pagos; cierra 15 s (CIRCUIT_OPEN_MS) después.
-    await delay(16_000);
     const { id, seatIds } = await createHold(eventId, buyer.cookie);
     rabbitStopped = true;
     dockerCompose(['stop', 'rabbitmq'], 'No se pudo detener RabbitMQ');

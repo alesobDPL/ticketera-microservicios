@@ -1,0 +1,11 @@
+# Tope conjunto de toda la demo: los contenedores entran aquí por `cgroup_parent` (compose.prod.yaml).
+# Requiere que Docker use el controlador de cgroups systemd. Se instala en /etc/systemd/system/.
+[Unit]
+Description=Demo ticketera: tope conjunto de CPU y swap
+
+[Slice]
+# Una CPU entera como mucho y, si se disputa, cede ante el resto (el peso normal es 100).
+CPUQuota=100%
+CPUWeight=20
+IOWeight=20
+MemorySwapMax=256M

@@ -136,7 +136,7 @@ flowchart LR
   rs -- reservation.confirmed --> mq
   mq --> ea
   ea --> mp[Mailpit]
-  mq -. demo.traces .-> gw
+  mq -.->|demo.traces| gw
   gw & ev & rs & pg & ea --- db[(PostgreSQL · 5 bases)]
   gw & rs --- rd[(Redis)]
 ```
@@ -252,7 +252,7 @@ flowchart LR
 | Consumidor idempotente | `reservas`, `pagos`, `entradas-avisos` | `pnpm demo:redeliver <messageId>` reentrega un mensaje | terminal | Se procesa una vez y el duplicado queda en el log |
 | Outbox transaccional | `reservas`, `pagos` | Detener RabbitMQ durante una compra y reiniciarlo | terminal | El mensaje queda pendiente y sale al volver |
 | Timeout + reintentos con backoff y jitter | `pagos` → pasarela | "Lentitud" | botón | Intento 1 y 2 con timeout, intento 3 aprobado, con las esperas visibles |
-| Circuit breaker (cerrado → abierto → semiabierto) | `pagos` → pasarela | "Hacer fallar pagos" y pagar | botón | Con 4 fallas el circuito se abre; con la falla apagada, un pago dentro de los 15 s falla rápido con `circuit_open` (repetirlo con la falla activa da 429, desde F7); a los 15 s pasa a semiabierto |
+| Circuit breaker (cerrado → abierto → semiabierto) | `pagos` → pasarela | "Hacer fallar pagos" y pagar | botón | Con 4 fallas se abre el circuito de la demo. Otro pago con la falla activa, entre 10 y 15 s después del primero que falló, se rechaza rápido con `circuit_open`; los pagos sin falla siguen pasando. A los 15 s pasa a semiabierto y a los 60 s se cierra solo (F9, **Aprobado 2026-12-27**) |
 | Saga con compensación | `reservas` | Pago rechazado | botón | Se liberan los asientos |
 | Pago tardío → reembolso | `reservas` + `pagos` | "Lentitud", pagar y "Vencer reserva ya" durante los reintentos | botón | La reserva vence, el cobro se aprueba después y se reembolsa |
 | Health checks | todos | Detener un servicio | terminal | La consola y Uptime Kuma lo marcan caído |
@@ -318,6 +318,17 @@ flowchart LR
 | Streams simultáneos (`DEMO_STREAMS_MAX`, `DEMO_STREAMS_PER_IP`) | 200 en total y 30 por IP | `gateway` |
 | Puerto de métricas (`METRICS_PORT`) | 9464, sin publicar en el host | todos los servicios |
 
+**Ampliación F9 (Aprobado 2026-12-27).** Cambios y parámetros nuevos:
+
+| Parámetro | Valor | Dónde |
+| --- | --- | --- |
+| Enfriamiento entre cobros con falla | 10 s por comprador (antes 30 s) | `gateway` |
+| Cierre del circuito de demo sin probarlo (`CIRCUIT_DEMO_RESET_MS`) | 60 s desde que se abre; el circuito normal no cambia | `pagos` |
+| Escrituras por IP (`RATE_LIMIT_WRITE_IP`) | 120 por minuto | `gateway` |
+| Escrituras entre todos (`RATE_LIMIT_WRITE_GLOBAL`) | 600 por minuto | `gateway` |
+| Invitados nuevos por IP (`RATE_LIMIT_GUEST_DAILY`) | 30 por día (ventana fija: cambia a las 00:00 UTC) | `gateway` |
+| Asientos retenidos o comprados por IP (`SEATS_PER_IP_MAX`) | 36 | `reservas` |
+
 ### 6.2 Modo demo
 
 **Aprobado 2026-12-15.**
@@ -336,7 +347,13 @@ flowchart LR
 
 - **Enfriamiento por comprador.** `gateway` acepta un cobro con falla activa cada 30 s por usuario. Repetir el pago de la misma reserva siempre pasa (doble clic); otra reserva recibe 429 `rate_limited`. Los pagos sin falla no se tocan.
 - **Cola aparte.** Los cobros con falla van a `pagos.demo`, así los lentos solo esperan entre sí. El tipo del mensaje no cambia, solo su clave de ruteo.
-- **Limitación conocida.** El circuito sigue compartido por réplica: un invitado insistente con «Hacer fallar pagos» puede abrirlo y hacer rechazar compras normales ([cifras](../../mediciones/2026-12-27-se-abrio-la-venta.md)). **Aprobado (2026-12-27):** corregirlo en F9, antes de publicar, con un circuito por vía.
+- **Limitación conocida hasta F9.** El circuito compartido por réplica dejaba que un invitado insistente con «Hacer fallar pagos» lo abriera e hiciera rechazar compras normales ([cifras](../../mediciones/2026-12-27-se-abrio-la-venta.md)). Se corrige con un circuito por vía.
+
+**Ampliación F9 (Aprobado 2026-12-27).**
+
+- **Un circuito por vía y por réplica.** Los cobros sin falla usan el circuito `normal`; los de `fail` o `slow`, el circuito `demo`. La vía la decide `demoFault`, no la cola, así que un mensaje reentregado tampoco los mezcla. Cada uno sigue siendo compartido entre compradores.
+- **El circuito de demo se cierra solo** a los 60 s de abrirse, si nadie lo prueba. Sin eso quedaría semiabierto por horas, porque los pagos normales ya no lo cierran.
+- **La consola** muestra el peor estado de los dos; la métrica `ticketera_circuit_state` suma la etiqueta `lane`.
 
 ## 7. Flujo de compra y máquina de estados
 
@@ -529,7 +546,7 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
   - rate limit propio para los botones de falla.
 
   Se construyen en F2 y F6; en F9 solo se verifican.
-- **Expuesto al exterior:** solo `web` y `gateway`. En público no se exponen Mailpit, la administración de RabbitMQ, `/metrics` ni PostgreSQL.
+- **Expuesto al exterior:** solo `web` (desde F9; antes, `web` y `gateway`). En público no se exponen Mailpit, la administración de RabbitMQ, `/metrics` ni PostgreSQL.
 - **Detrás del proxy HTTPS:** se configura un proxy de confianza, para que el rate limit por IP vea la IP real del visitante.
 - **Secretos:** `.env` va en `.gitignore` y `.env.example` lleva solo valores de ejemplo. Ahí van también la clave del JWT y la clave HMAC del QR.
 - **Correo:** solo Mailpit, con direcciones `@demo.local`.
@@ -567,6 +584,15 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 
 - **`/metrics` va en el puerto 9464**, no en el de la API: `web` reenvía `/api/*` a `gateway`, y en el puerto 4000 quedaría público. Se consulta con `docker compose exec <servicio> wget -qO- http://127.0.0.1:9464/metrics`.
 - **Streams de la demo:** vida máxima y topes (tabla de la sección 6.1). Al pasarlos, 503 o 429 con un mensaje.
+
+**Ampliación F9 (Aprobado 2026-12-27).**
+
+- **Solo se expone `web`,** detrás de un proxy HTTPS que sobrescribe `x-forwarded-for`. El navegador ya usa `/api/*` en el mismo origen.
+- **Un usuario de RabbitMQ por servicio,** con permisos por cola, exchange y clave de ruteo. El administrador queda para configurar y para las pruebas. `pagos` arranca antes que `reservas`, para que su cola exista antes del primer cobro.
+- **Producción:** la configuración segura va escrita en el archivo de Compose de producción, no en `.env`; los servicios quedan en una red interna y el proxy solo alcanza a `web`, sin llegar a las métricas.
+- **Reinicio nocturno:** borra y recrea la pila, cambia `JWT_SECRET` y no hace copias de seguridad. Los certificados viven en el proyecto del proxy y se conservan.
+- **Topes de abuso (valores aprobados 2026-12-27; tabla de la sección 6.1).** Protegen el disco y el reparto de asientos de un servidor compartido. Escrituras: límite propio, luego por IP, luego entre todos, y el primero que rechaza corta. Los asientos por IP se cuentan en PostgreSQL con un turno por IP. De la IP solo viaja y se guarda una huella con clave.
+- **Aprobado 2026-12-28:** los topes van apagados en local y encendidos en producción; con Redis caído, producción rechaza invitados nuevos y escrituras; un vigilante reinicia la demo (borra sus datos) si la base pasa de 2 GB o quedan menos de 6 GB libres, y si no basta la detiene; la demo se atiende solo por IPv4 (el sitio de Caddy responde 403 por IPv6); la demo corre en un grupo con tope de una CPU y 256 MB de swap.
 
 ## 10. Observabilidad y medición
 
