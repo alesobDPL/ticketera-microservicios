@@ -15,6 +15,13 @@ x-priority: &priority
 x-service: &service
   <<: *priority
   restart: unless-stopped
+  # Cada comprobación de salud gasta CPU y aquí su resultado solo se usa al arrancar (`depends_on` y
+  # `up --wait`): lentas en marcha, rápidas al arrancar. El `test` y el `timeout` son los de cada servicio.
+  healthcheck: &healthcheck
+    interval: 120s
+    start_interval: 2s
+    start_period: 100s
+    retries: 3
   logging: &logging
     driver: json-file
     options:
@@ -145,10 +152,9 @@ services:
           - ticketera-web
     # Sin esto, `up --wait` da por lista la pila antes de que `web` responda.
     healthcheck:
+      <<: *healthcheck
       test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/health/ready"]
-      interval: 5s
       timeout: 3s
-      retries: 20
     deploy:
       resources:
         limits:
