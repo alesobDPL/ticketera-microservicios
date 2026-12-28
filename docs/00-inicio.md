@@ -8,9 +8,9 @@ Ticketera de eventos construida con microservicios (NestJS, RabbitMQ, PostgreSQL
 - **F4 · Resiliencia de pagos** (en `main`): los 5 lotes del plan integrados; revisión final del subagente Opus con 1 crítico y 6 importantes, todos corregidos e integrados (E69, E70) y auditados por Sonnet. Las 7 preguntas abiertas del plan y las recomendaciones de la revisión quedaron **Aprobadas por el propietario (2026-12-24)**: ver [revision-final-f4-resiliencia-pagos.md](privado/revision-final-f4-resiliencia-pagos.md) § "Aprobación del propietario". M1-M10 (menores) se posponen como deuda.
 - **F5 · Entradas y avisos** (en `main`): los 6 lotes del plan integrados; revisión final con 4 bloqueantes, todos corregidos e integrados (E59, E60, E61) y auditados por Sonnet. Checklist de cierre en verde. Decisiones y recomendaciones **Aprobadas por el propietario (2026-12-24)**: ver [revision-final-f5-entradas-avisos.md](privado/fases-y-pruebas/revision-final-f5-entradas-avisos.md) § "Aprobación del propietario".
 - **Lote en curso:** ninguno. F9 local completa en `feat/f9-publicacion` (encargos hasta E118).
-- **Último avance:** (2026-12-27) Demo preparada para un servidor compartido (E115 a E117): límites, vigilante de disco, tope de CPU y topes por IP. [Medida con una CPU](mediciones/2026-12-27-una-cpu.md). Revisión final: se puede fusionar.
+- **Último avance:** (2026-12-28) Ensayo final desde un clon limpio: 27 comprobaciones bien, 0 mal (despliegue, web pública, reinicio y vigilante de disco). Reglas de la demo pública aprobadas.
 - **Bloqueos:** ninguno. En este equipo no hay PowerShell y `test:visual` falla solo por el dibujo de letras (referencias de otro sistema). Para F9: circuito por vía (**Aprobado 2026-12-27**); N3 y orden de despliegue, ver [hoja de ruta](hoja-de-ruta.md).
-- **Siguiente paso:** **Propietario:** ejecutar el ensayo final (guion privado). Con cero fallas y su sí: fusión a `main`, push y despliegue paso a paso.
+- **Siguiente paso:** Con el sí del propietario: fusión a `main`, push y despliegue paso a paso.
 - **Última bitácora:** [2026-12-27-1540-f8-pausa](privado/bitacora/2026-12-27-1540-f8-pausa.md)
 
 Los encargos E1 a E107 están integrados. Su detalle vive en cada uno.
