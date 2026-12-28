@@ -324,6 +324,10 @@ flowchart LR
 | --- | --- | --- |
 | Enfriamiento entre cobros con falla | 10 s por comprador (antes 30 s) | `gateway` |
 | Cierre del circuito de demo sin probarlo (`CIRCUIT_DEMO_RESET_MS`) | 60 s desde que se abre; el circuito normal no cambia | `pagos` |
+| Escrituras por IP (`RATE_LIMIT_WRITE_IP`) | 120 por minuto | `gateway` |
+| Escrituras entre todos (`RATE_LIMIT_WRITE_GLOBAL`) | 600 por minuto | `gateway` |
+| Invitados nuevos por IP (`RATE_LIMIT_GUEST_DAILY`) | 30 por día (ventana fija: cambia a las 00:00 UTC) | `gateway` |
+| Asientos retenidos o comprados por IP (`SEATS_PER_IP_MAX`) | 36 | `reservas` |
 
 ### 6.2 Modo demo
 
@@ -587,6 +591,8 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Un usuario de RabbitMQ por servicio,** con permisos por cola, exchange y clave de ruteo. El administrador queda para configurar y para las pruebas. `pagos` arranca antes que `reservas`, para que su cola exista antes del primer cobro.
 - **Producción:** la configuración segura va escrita en el archivo de Compose de producción, no en `.env`; los servicios quedan en una red interna y el proxy solo alcanza a `web`, sin llegar a las métricas.
 - **Reinicio nocturno:** borra y recrea la pila, cambia `JWT_SECRET` y no hace copias de seguridad. Los certificados viven en el proyecto del proxy y se conservan.
+- **Topes de abuso (valores aprobados 2026-12-27; tabla de la sección 6.1).** Protegen el disco y el reparto de asientos de un servidor compartido. Escrituras: límite propio, luego por IP, luego entre todos, y el primero que rechaza corta. Los asientos por IP se cuentan en PostgreSQL con un turno por IP. De la IP solo viaja y se guarda una huella con clave.
+- **Propuesto (implementado en la rama, falta confirmar):** los topes van apagados en local y encendidos en producción; con Redis caído, producción rechaza invitados nuevos y escrituras; un vigilante reinicia o detiene la demo si falta disco; la demo corre en un grupo con tope de CPU y swap; el sitio de Caddy responde 403 por IPv6.
 
 ## 10. Observabilidad y medición
 
