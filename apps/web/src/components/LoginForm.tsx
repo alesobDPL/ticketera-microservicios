@@ -46,7 +46,12 @@ export function LoginForm({ next, fixedLoginEnabled }: { next: string; fixedLogi
         setState({ status: 'error', field: 'password', message: ERROR_CODES.invalid_credentials.message });
         return;
       }
-      setState({ status: 'error', field: 'form', message: 'No pudimos iniciar sesión. Prueba de nuevo.' });
+      const limited = apiError.success && apiError.data.error.code === 'guest_limit_reached';
+      setState({
+        status: 'error',
+        field: 'form',
+        message: limited ? ERROR_CODES.guest_limit_reached.message : 'No pudimos iniciar sesión. Prueba de nuevo.',
+      });
     }
   }
 

@@ -38,6 +38,8 @@ export interface Database extends MessagingDatabase {
     status_reason: ReservationStatusReason | null;
     payment_rejection_reason: PaymentRejectionReason | null;
     refund_status: 'requested' | 'done' | null;
+    // Huella de la IP que retuvo; nula con el tope por IP apagado.
+    client_key: string | null;
   };
   reservation_seats: {
     reservation_id: string;

@@ -43,6 +43,9 @@ describe('configuración de gateway', () => {
       RATE_LIMIT_WRITE: '30/60',
       RATE_LIMIT_READ: '300/60',
       RATE_LIMIT_DEMO: '10/60',
+      RATE_LIMIT_WRITE_GLOBAL: '0',
+      RATE_LIMIT_GUEST_DAILY: '0',
+      RATE_LIMIT_WRITE_IP: '0',
       DEMO_FAULT_CHARGE_COOLDOWN_SECONDS: 10,
       METRICS_PORT: 9464,
       DEMO_STREAM_MAX_AGE_SECONDS: 900,
@@ -131,6 +134,54 @@ describe('configuración de gateway', () => {
       ).toThrow('RATE_LIMIT_DEMO');
     },
   );
+
+  it('acepta los topes globales y diarios o su apagado', () => {
+    const base = { ...env, EVENTOS_URL: 'http://localhost:4001' };
+    expect(
+      readConfig({
+        ...base,
+        RATE_LIMIT_WRITE_GLOBAL: '600/60',
+        RATE_LIMIT_GUEST_DAILY: '30/86400',
+        RATE_LIMIT_WRITE_IP: '120/60',
+      }),
+    ).toMatchObject({
+      RATE_LIMIT_WRITE_GLOBAL: '600/60',
+      RATE_LIMIT_GUEST_DAILY: '30/86400',
+      RATE_LIMIT_WRITE_IP: '120/60',
+    });
+    expect(
+      readConfig({
+        ...base,
+        RATE_LIMIT_WRITE_GLOBAL: '0',
+        RATE_LIMIT_GUEST_DAILY: '0',
+        RATE_LIMIT_WRITE_IP: '0',
+      }),
+    ).toMatchObject({
+      RATE_LIMIT_WRITE_GLOBAL: '0',
+      RATE_LIMIT_GUEST_DAILY: '0',
+      RATE_LIMIT_WRITE_IP: '0',
+    });
+  });
+
+  it.each(
+    [
+      'RATE_LIMIT_WRITE_GLOBAL',
+      'RATE_LIMIT_GUEST_DAILY',
+      'RATE_LIMIT_WRITE_IP',
+    ].flatMap((variable) =>
+      ['', 'abc', '00', '600', '0/60', '10/0', '-1', ' 0'].map(
+        (value) => [variable, value] as const,
+      ),
+    ),
+  )('rechaza %s=%j', (variable, value) => {
+    expect(() =>
+      readConfig({
+        ...env,
+        EVENTOS_URL: 'http://localhost:4001',
+        [variable]: value,
+      }),
+    ).toThrow(variable);
+  });
 
   it('permite configurar el timeout de entradas', () => {
     expect(

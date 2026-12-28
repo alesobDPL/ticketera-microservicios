@@ -26,6 +26,7 @@ describe('Configuración de reservas', () => {
       OUTBOX_MAX_ATTEMPTS: 10,
       OUTBOX_RELAY_ENABLED: true,
       LOG_LEVEL: 'info',
+      SEATS_PER_IP_MAX: 0,
     });
   });
 
@@ -44,6 +45,7 @@ describe('Configuración de reservas', () => {
         OUTBOX_RELAY_INTERVAL_MS: '250',
         OUTBOX_MAX_ATTEMPTS: '5',
         LOG_LEVEL: 'debug',
+        SEATS_PER_IP_MAX: '36',
       }),
     ).toEqual({
       ...environment,
@@ -58,6 +60,7 @@ describe('Configuración de reservas', () => {
       OUTBOX_RELAY_INTERVAL_MS: 250,
       OUTBOX_MAX_ATTEMPTS: 5,
       LOG_LEVEL: 'debug',
+      SEATS_PER_IP_MAX: 36,
     });
   });
 
@@ -91,6 +94,13 @@ describe('Configuración de reservas', () => {
     ['OUTBOX_MAX_ATTEMPTS', '1.5'],
     ['OUTBOX_MAX_ATTEMPTS', 'abc'],
     ['LOG_LEVEL', 'verbose'],
+    ['SEATS_PER_IP_MAX', ''],
+    ['SEATS_PER_IP_MAX', ' '],
+    ['SEATS_PER_IP_MAX', '-1'],
+    ['SEATS_PER_IP_MAX', '1.5'],
+    ['SEATS_PER_IP_MAX', '1e3'],
+    ['SEATS_PER_IP_MAX', 'abc'],
+    ['SEATS_PER_IP_MAX', '9007199254740993'],
   ])('rechaza un valor inválido en %s', (key, value) => {
     expect(() => readConfig({ ...environment, [key]: value })).toThrow(
       `Configuración inválida de reservas en ${key}.`,

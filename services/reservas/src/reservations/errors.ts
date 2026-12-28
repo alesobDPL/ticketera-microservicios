@@ -9,6 +9,7 @@ type ReservationFailure =
         | 'idempotency_key_required'
         | 'unauthorized'
         | 'reservation_not_found'
+        | 'ip_seat_limit'
         | 'reservations_unavailable';
     }
   | { code: 'seats_unavailable'; seats: string[] }
@@ -44,6 +45,10 @@ export function handleExpireFailure(error: unknown): never {
   }
   throw error;
 }
+
+// Esperar el turno de la IP no dice nada de los asientos.
+export const handleClientLockFailure: (error: unknown) => never =
+  handleExpireFailure;
 
 export async function handleHoldFailure(
   error: unknown,

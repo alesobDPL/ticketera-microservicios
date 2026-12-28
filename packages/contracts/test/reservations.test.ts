@@ -65,6 +65,37 @@ test('valida los datos internos y conserva la restricción de asientos únicos',
   ).toBe(false);
 });
 
+const internalHold = {
+  eventId,
+  seatIds: ['F1'],
+  buyer: { type: 'guest', name: 'Invitado', email: 'guest@demo.local' },
+  event: {
+    name: 'Gala de Verano',
+    startsAt: '2028-01-22T20:00:00-03:00',
+    priceClp: 18000,
+  },
+};
+
+test('el pedido interno admite la clave de cliente y el público la descarta', () => {
+  const clientKey = 'ab01'.repeat(16);
+  expect(
+    InternalCreateHoldRequestSchema.parse({ ...internalHold, clientKey }),
+  ).toEqual({ ...internalHold, clientKey });
+  expect(
+    CreateHoldRequestSchema.parse({ eventId, seatIds: ['F1'], clientKey }),
+  ).toEqual({ eventId, seatIds: ['F1'] });
+});
+
+test.each(['', 'ab01', 'AB01'.repeat(16), 'zz01'.repeat(16), 'ab01'.repeat(17)])(
+  'rechaza la clave de cliente %j',
+  (clientKey) => {
+    expect(
+      InternalCreateHoldRequestSchema.safeParse({ ...internalHold, clientKey })
+        .success,
+    ).toBe(false);
+  },
+);
+
 test.each([
   'HELD',
   'PAYMENT_PENDING',

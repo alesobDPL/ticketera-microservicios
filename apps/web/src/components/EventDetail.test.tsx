@@ -1,4 +1,4 @@
-import { IDEMPOTENCY_KEY_HEADER, type Me, type Reservation, type SeatMapResponse } from '@ticketera/contracts';
+import { ERROR_CODES, IDEMPOTENCY_KEY_HEADER, type Me, type Reservation, type SeatMapResponse } from '@ticketera/contracts';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { seedEvents } from '../lib/events.fixture';
 import { DemoModeProvider, useDemoMode } from './DemoModeProvider';
@@ -162,6 +162,30 @@ it('muestra el tiempo real de espera del límite de intentos', async () => {
   await press('Retener asientos');
 
   expect(screen.getByRole('alert')).toHaveTextContent(/^Demasiados intentos\. Prueba de nuevo en 12 s$/);
+});
+
+it('al llegar al tope de asientos por conexión, muestra su texto y conserva la selección', async () => {
+  setup().create = () => apiError(409, 'ip_seat_limit');
+  await ready();
+  fireEvent.click(seat('F7'));
+  await press('Retener asientos');
+
+  expect(screen.getByRole('alert')).toHaveTextContent(ERROR_CODES.ip_seat_limit.message);
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, seleccionado');
+});
+
+it('al llegar al tope de invitados, muestra su texto, conserva la selección y no retiene', async () => {
+  setup(false);
+  const routes = request.getMockImplementation()!;
+  request.mockImplementation(async (url: string) =>
+    url === '/api/auth/guest' ? apiError(429, 'guest_limit_reached') : routes(url));
+  await ready();
+  fireEvent.click(seat('F7'));
+  await press('Entrar como demo y retener');
+
+  expect(screen.getByRole('alert')).toHaveTextContent(ERROR_CODES.guest_limit_reached.message);
+  expect(seat('F7')).toHaveAccessibleName('Asiento F7, seleccionado');
+  expect(request.mock.calls.filter(([url]) => url === '/api/reservations')).toHaveLength(0);
 });
 
 it.each(['event', 'seats', 'active', 'create', 'release'] as const)('redirige por un 401 de %s', async (route) => {
