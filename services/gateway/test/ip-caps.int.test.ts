@@ -217,7 +217,7 @@ describe('topes globales y por IP de gateway', () => {
     const keys = await client!.keys('rl:write_global:*');
     expect(keys).toEqual([expect.stringMatching(/^rl:write_global:\d+$/)]);
     expect(await client!.get(keys[0])).toBe('4');
-  });
+  }, 30_000);
 
   it('limita las escrituras de una IP antes de gastar el cupo global', async () => {
     await freshWindow(60);
@@ -268,7 +268,7 @@ describe('topes globales y por IP de gateway', () => {
       expect(key).toMatch(/^rl:write_ip:[0-9a-f]{64}:\d+$/);
       expect(key).not.toContain('192.0.2');
     }
-  });
+  }, 30_000);
 
   it('limita los invitados de una IP por día sin gastar el cupo con los ya rechazados', async () => {
     await freshWindow(86400);
@@ -298,7 +298,7 @@ describe('topes globales y por IP de gateway', () => {
       expect(Number(key.split(':').at(-1)) % 86400).toBe(0);
       expect(key).not.toContain('192.0.2');
     }
-  });
+  }, 30_000);
 
   it('envía a reservas la clave que calcula gateway, no la del visitante, y no la registra', async () => {
     const cookie = sessionCookie(await enter().expect(201));

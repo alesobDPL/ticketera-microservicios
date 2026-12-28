@@ -138,7 +138,7 @@ describe('enfriamiento de cobros con falla', () => {
   afterAll(async () => {
     client?.disconnect();
     await redis?.stop();
-  });
+  }, 30_000);
 
   it.each(['fail', 'slow'])(
     'con la falla %s deja repetir la misma reserva y frena la siguiente',
