@@ -61,6 +61,7 @@ Aprobado 2026-12-15 con el plan de F1; ampliado 2026-12-16 con el plan de F2, 20
 | Producción detrás de un proxy que ya existe en el servidor | `WEB_LOCAL_PORT=3200 sh infra/prod/create-env.sh` |
 | Producción: publicar el commit actual (**borra los datos**) | `sh infra/prod/deploy.sh` |
 | Producción: reiniciar la demo (**borra los datos**) | `sh infra/prod/reset.sh` |
+| Producción: vigilante de disco (si falta espacio **borra los datos** y, si no basta, detiene la demo) | `sh infra/prod/guard.sh` |
 | Regrabar los GIF del README en `apps/web/.next/playwright-video/` (pila arriba y `ffmpeg`) | `pnpm demo:video` |
 | Bajar la pila con Kuma (agregar `-v` solo en proyectos de prueba: borra las bases) | `docker compose --profile ops down` |
 
