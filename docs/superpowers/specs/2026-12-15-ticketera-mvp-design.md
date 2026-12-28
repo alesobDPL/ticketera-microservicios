@@ -592,7 +592,8 @@ Esto es un nivel alto. Las columnas, los índices y las migraciones los decide e
 - **Producción:** la configuración segura va escrita en el archivo de Compose de producción, no en `.env`; los servicios quedan en una red interna y el proxy solo alcanza a `web`, sin llegar a las métricas.
 - **Reinicio nocturno:** borra y recrea la pila, cambia `JWT_SECRET` y no hace copias de seguridad. Los certificados viven en el proyecto del proxy y se conservan.
 - **Topes de abuso (valores aprobados 2026-12-27; tabla de la sección 6.1).** Protegen el disco y el reparto de asientos de un servidor compartido. Escrituras: límite propio, luego por IP, luego entre todos, y el primero que rechaza corta. Los asientos por IP se cuentan en PostgreSQL con un turno por IP. De la IP solo viaja y se guarda una huella con clave.
-- **Propuesto (implementado en la rama, falta confirmar):** los topes van apagados en local y encendidos en producción; con Redis caído, producción rechaza invitados nuevos y escrituras; un vigilante reinicia o detiene la demo si falta disco; la demo corre en un grupo con tope de CPU y swap; el sitio de Caddy responde 403 por IPv6.
+- **Aprobado 2026-12-28:** los topes van apagados en local y encendidos en producción; con Redis caído, producción rechaza invitados nuevos y escrituras; un vigilante reinicia la demo (borra sus datos) si la base pasa de 2 GB o quedan menos de 6 GB libres, y si no basta la detiene; la demo se atiende solo por IPv4 (el sitio de Caddy responde 403 por IPv6).
+- **Propuesto (implementado en la rama, falta confirmar):** la demo corre en un grupo con tope de una CPU y 256 MB de swap.
 
 ## 10. Observabilidad y medición
 
