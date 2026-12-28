@@ -4,11 +4,13 @@
 # Requiere Docker Compose 2.24.4 o posterior por `!reset`.
 name: ticketera-demo
 
-# La demo cede ante lo que comparta el servidor: si falta memoria, el sistema la cierra antes, y con la
-# CPU disputada recibe un cuarto de lo que un contenedor sin ajustar.
+# La demo cede ante lo que comparta el servidor: si falta memoria, el sistema la cierra antes. El peso de
+# CPU es por contenedor (cada uno, un cuarto que uno sin ajustar) y son varios, así que no la limita en
+# conjunto: el tope conjunto de CPU y swap lo da ticketera.slice (infra/prod/systemd), donde van todos.
 x-priority: &priority
   oom_score_adj: 500
   cpu_shares: 256
+  cgroup_parent: ticketera.slice
 
 x-service: &service
   <<: *priority
@@ -156,6 +158,7 @@ services:
   # Del perfil `ops`, que producción no usa; aun activado no publica puertos.
   uptime-kuma:
     ports: !reset []
+    cgroup_parent: ticketera.slice
 
 networks:
   # Sin salida a internet.

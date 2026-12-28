@@ -1,0 +1,10 @@
+[Unit]
+Description=Demo ticketera: vigilante de disco cada 5 minutos
+
+[Timer]
+# En los minutos 2, 7, 12... para no tomar el cerrojo a la hora exacta del reinicio diario.
+OnCalendar=*:2/5
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

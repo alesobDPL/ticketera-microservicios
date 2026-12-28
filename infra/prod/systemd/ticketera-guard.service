@@ -1,0 +1,10 @@
+[Unit]
+Description=Demo ticketera: vigilante de disco
+After=docker.service
+
+[Service]
+Type=oneshot
+# Cambiar /opt/ticketera por la carpeta del repo en el servidor.
+ExecStart=/bin/sh /opt/ticketera/infra/prod/guard.sh
+# Un Docker colgado no debe retener el cerrojo para siempre.
+TimeoutStartSec=30min

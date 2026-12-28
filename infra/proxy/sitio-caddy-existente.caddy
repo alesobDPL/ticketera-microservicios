@@ -20,6 +20,12 @@
 demo.example.com {
 	import ticketera_demo_headers
 
+	# `gateway` limita por IP contando cada dirección por separado, y por IPv6 un visitante tiene
+	# direcciones casi ilimitadas. Mientras el dominio no tenga registro AAAA, solo se atiende IPv4. Antes
+	# de publicar uno: `gateway` debe agrupar las IPv6 por /64, y hay que quitar estas dos líneas.
+	@ipv6 remote_ip ::/0
+	respond @ipv6 403
+
 	request_body {
 		max_size 1MB
 	}

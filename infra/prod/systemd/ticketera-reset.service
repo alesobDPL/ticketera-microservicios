@@ -1,0 +1,9 @@
+[Unit]
+Description=Demo ticketera: reinicio diario (BORRA los datos de la demo)
+After=docker.service
+
+[Service]
+Type=oneshot
+# Cambiar /opt/ticketera por la carpeta del repo en el servidor.
+ExecStart=/bin/sh /opt/ticketera/infra/prod/reset.sh
+TimeoutStartSec=30min

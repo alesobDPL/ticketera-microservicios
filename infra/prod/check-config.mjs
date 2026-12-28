@@ -7,6 +7,8 @@ const SECRET_NAME = /(PASSWORD|PASS|SECRET)$/;
 const URL_SAFE = /^[A-Za-z0-9]+$/;
 // Si falta memoria o CPU, la demo cede ante los otros proyectos del servidor.
 const PRIORITY = { oom_score_adj: 500, cpu_shares: 256 };
+// El grupo de systemd que limita la CPU y el swap de toda la demo.
+const CGROUP_PARENT = 'ticketera.slice';
 
 const FIXED_VALUES = {
   gateway: {
@@ -86,6 +88,9 @@ function checkServices(config, problems) {
     }
     for (const [key, expected] of Object.entries(PRIORITY)) {
       if (Number(service[key]) !== expected) problems.push(`${name}: ${key} debe ser ${expected}.`);
+    }
+    if (service.cgroup_parent !== CGROUP_PARENT) {
+      problems.push(`${name}: cgroup_parent debe ser ${CGROUP_PARENT}.`);
     }
     const memory = Number(service.deploy?.resources?.limits?.memory ?? service.mem_limit);
     if (!(memory > 0)) problems.push(`${name}: no tiene límite de memoria.`);
